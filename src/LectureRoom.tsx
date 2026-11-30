@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, 
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { thinkingTime, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type QuestionTiming, type TeacherLine } from './lecture'
 import LectureReadMenu from './LectureReadMenu'
-import LectureRoster from './LectureRoster'
+import LectureSeating from './LectureSeating'
 import LectureThinking, { classQuips } from './LectureThinking'
 import { speechStartingAt, spokenText, useLectureNarration, type NarratedLine } from './useLectureNarration'
 
@@ -73,10 +73,13 @@ function opening(beat: LectureBeat, turn: number, seats: Seats) {
   if (beat.kind === 'discussion') return dialogueLines(beat.contributions, `talk-${turn}`, seats)
   const lines = numbered(beat.lines, `turn-${turn}`)
   if (beat.kind === 'choice') lines.push(...numbered(beat.options, `options-${turn}`))
-  if (beat.kind === 'student') return [
-    ...lines.map(line => ({ ...line, student: true })),
-    ...numbered(beat.reply, `teacher-${turn}`),
-  ]
+  if (beat.kind === 'student') {
+    const seat = [...seats.values()].find(({ classmate }) => classmate.name === beat.name)
+    return [
+      ...lines.map(line => ({ ...line, student: true, classmateId: seat?.classmate.id, seat: seat?.number })),
+      ...numbered(beat.reply, `teacher-${turn}`),
+    ]
+  }
   return lines
 }
 
@@ -103,14 +106,6 @@ function transcript(beats: LectureBeat[], progress: PageProgress, seats: Seats) 
     const aside = progress.asides?.[turn]
     return [...opening(beat, turn, seats), ...(aside ? [asideLine(aside, turn)] : []), ...response(beat, progress.replies[turn], turn, seats)]
   })
-}
-
-function revealedContributions(lecture: Lecture, progress: PageProgress[], page: number) {
-  return lecture.pages.slice(0, page + 1).flatMap(({ beats }, index) =>
-    beats.slice(0, progress[index].turn + 1).flatMap((beat, turn) =>
-      beat.kind === 'discussion' ? beat.contributions : reactions(beat, progress[index].replies[turn]),
-    ),
-  )
 }
 
 function classRespect(progress: PageProgress[]) {
@@ -272,7 +267,8 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   const canContinue = lastTurn && (
     lastTurn.kind === 'teach' || lastTurn.kind === 'student' || lastTurn.kind === 'discussion' || pageProgress.replies[pageProgress.turn] !== undefined
   )
-  const speaking = narration.paused ? undefined : readingQueue.find(line => line.id === narration.highlight)?.classmateId
+  const activeLine = narration.paused ? undefined : readingQueue.find(line => line.id === narration.highlight)
+  const speaking = activeLine?.student ? activeLine.classmateId : activeLine ? 'teacher' : undefined
 
   return <main className={`lecture-room${lecture.classmates?.length ? ' lecture-classroom' : ''}${readNewTurns ? ' lecture-reading' : ''}`} ref={room}>
     <header className="lecture-header">
@@ -286,9 +282,8 @@ export default function LectureRoom({ session, onChange, onLeave }: {
         <small>+1 for a committed choice · +2 for written reasoning</small>
       </div>
     </header>
-    {lecture.classmates?.length ? <LectureRoster
+    {lecture.classmates?.length ? <LectureSeating
       classmates={lecture.classmates}
-      contributions={revealedContributions(lecture, progress, page)}
       speaking={speaking}
       language={lecture.language}
     /> : null}
