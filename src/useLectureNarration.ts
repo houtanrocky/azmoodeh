@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { TeacherLine } from './lecture'
 import { azureVoices, lectureSpeechPath } from './lectureVoices'
 
-export type NarratedLine = TeacherLine & { id: string }
-type SpokenLine = { id: string; text: string }
+export type NarratedLine = TeacherLine & { id: string; student?: boolean }
+type SpokenLine = Pick<NarratedLine, 'id' | 'text' | 'student'>
 const localOrigins = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-function spokenText(line: TeacherLine) {
+export function spokenText(line: TeacherLine) {
   return line.speech ?? line.text
     .replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+\$/g, ' ')
     .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -15,12 +15,23 @@ function spokenText(line: TeacherLine) {
     .trim()
 }
 
+export function speechStartingAt(line: TeacherLine, selected: string, before: string) {
+  const word = selected.trim().match(/[\p{L}\p{M}\p{N}\u200c]+/u)?.[0]?.toLowerCase()
+  if (!word) return undefined
+  const speech = spokenText(line)
+  const matches = (text: string) => Array.from(text.matchAll(/[\p{L}\p{M}\p{N}\u200c]+/gu)).filter(match => match[0].toLowerCase() === word)
+  const occurrences = matches(speech)
+  const index = occurrences[Math.min(matches(before).length, occurrences.length - 1)]?.index
+  return index === undefined ? undefined : speech.slice(index)
+}
+
 async function playNeuralVoice({
-  context, queue, voice, signal, cache, highlight,
+  context, queue, voice, studentVoice, signal, cache, highlight,
 }: {
   context: AudioContext
   queue: SpokenLine[]
   voice: string
+  studentVoice?: string
   signal: AbortSignal
   cache: Map<string, AudioBuffer>
   highlight: (id: string) => void
@@ -29,13 +40,14 @@ async function playNeuralVoice({
   signal.throwIfAborted()
 
   async function load(line: SpokenLine) {
-    const key = JSON.stringify([voice, line.text])
+    const voiceId = line.student && studentVoice ? studentVoice : voice
+    const key = JSON.stringify([voiceId, line.text])
     const cached = cache.get(key)
     if (cached) return cached
     const response = await fetch(lectureSpeechPath, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ voice, text: line.text }),
+      body: JSON.stringify({ voice: voiceId, text: line.text }),
       signal,
     })
     if (!response.ok || response.headers.get('content-type') !== 'audio/mpeg') throw new Error('Speech unavailable')
@@ -82,7 +94,9 @@ export function useLectureNarration(language: string | undefined) {
   const [neuralEnabled, setNeuralEnabled] = useState(false)
   const [voiceId, setVoiceId] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [highlight, setHighlight] = useState('')
+  const [position, setPosition] = useState('')
   const [audioError, setAudioError] = useState('')
   const current = useRef<SpeechSynthesisUtterance>()
   const neuralPlayback = useRef<AbortController>()
@@ -122,26 +136,46 @@ export function useLectureNarration(language: string | undefined) {
       if (current.current) {
         current.current = undefined
         engine.cancel()
+        if (engine.paused) engine.resume()
       }
     }
   }, [engine])
 
-  function stop() {
+  function showHighlight(id: string) {
+    setHighlight(id)
+    if (id) setPosition(id)
+  }
+
+  function stop(clearPosition = false) {
     neuralPlayback.current?.abort()
     neuralPlayback.current = undefined
     if (current.current) {
       current.current = undefined
       engine?.cancel()
+      if (engine?.paused) engine.resume()
     }
     setHighlight('')
     setPlaying(false)
+    setPaused(false)
+    if (clearPosition) setPosition('')
+  }
+
+  function togglePause() {
+    if (!playing) return
+    if (neuralPlayback.current && audioContext.current) {
+      const context = audioContext.current
+      void (paused ? context.resume() : context.suspend()).catch(() => {})
+    } else if (paused) engine?.resume()
+    else engine?.pause()
+    setPaused(!paused)
   }
 
   function read(lines: NarratedLine[]) {
     stop()
     setAudioError('')
-    const queue = lines.map(line => ({ id: line.id, text: spokenText(line) })).filter(line => line.text)
+    const queue = lines.map(line => ({ id: line.id, text: spokenText(line), student: line.student })).filter(line => line.text)
     if (!queue.length) return
+    setPosition(queue[0].id)
     const neural = neuralEnabled && neuralVoices.find(voice => voice.id === selectedVoiceId)
     if (neural) {
       const playback = new AbortController()
@@ -149,7 +183,8 @@ export function useLectureNarration(language: string | undefined) {
       setPlaying(true)
       void (async () => {
         const context = audioContext.current ??= new AudioContext()
-        await playNeuralVoice({ context, queue, voice: neural.id, signal: playback.signal, cache: audioCache.current, highlight: setHighlight })
+        const studentVoice = neuralVoices.find(voice => voice.id !== neural.id)?.id
+        await playNeuralVoice({ context, queue, voice: neural.id, studentVoice, signal: playback.signal, cache: audioCache.current, highlight: showHighlight })
       })()
         .then(() => { if (neuralPlayback.current === playback) stop() })
         .catch(() => {
@@ -165,6 +200,8 @@ export function useLectureNarration(language: string | undefined) {
       ?? available.find(item => item.lang.toLowerCase() === tag && item.default)
       ?? available.find(item => item.lang.toLowerCase() === tag)
       ?? available.find(item => item.lang.toLowerCase().split('-')[0] === primaryLanguage)
+    const studentVoice = available.find(item => item.voiceURI !== voice?.voiceURI
+      && item.lang.toLowerCase().split('-')[0] === primaryLanguage)
 
     function speak(index: number) {
       const line = queue[index]
@@ -174,10 +211,12 @@ export function useLectureNarration(language: string | undefined) {
       }
       const utterance = new SpeechSynthesisUtterance(line.text)
       utterance.lang = nativeLanguage
-      if (voice) utterance.voice = voice
+      const speaker = line.student ? studentVoice ?? voice : voice
+      if (speaker) utterance.voice = speaker
+      if (line.student && !studentVoice) utterance.pitch = 1.12
       utterance.onstart = () => {
         if (current.current !== utterance) return
-        setHighlight(line.id)
+        showHighlight(line.id)
       }
       utterance.onend = () => {
         if (current.current !== utterance) return
@@ -199,7 +238,8 @@ export function useLectureNarration(language: string | undefined) {
 
   return {
     available: Boolean(engine) || (neuralEnabled && Boolean(neuralVoices.length)),
-    browserAvailable: Boolean(engine), neuralEnabled, neuralVoices, voices, voiceId: selectedVoiceId, playing, highlight, audioError, read, stop,
+    browserAvailable: Boolean(engine), neuralEnabled, neuralVoices, voices, voiceId: selectedVoiceId,
+    playing, paused, highlight, position, audioError, read, stop, togglePause,
     selectVoice(id: string) {
       stop()
       setAudioError('')

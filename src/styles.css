@@ -415,6 +415,66 @@
   font-size: 13px;
 }
 
+.lecture-reading .lecture-audio {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
+}
+
+.lecture-playback-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.lecture-playback-controls .secondary-button {
+  padding: 0;
+  width: 34px;
+  height: 34px;
+}
+
+.lecture-reading-position {
+  margin-inline-start: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lecture-follow input {
+  accent-color: var(--moss-dark);
+}
+
+.lecture-read-menu {
+  position: fixed;
+  z-index: 5;
+  width: min(216px, calc(100vw - 16px));
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 8px 26px #0003;
+}
+
+.lecture-read-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  text-align: start;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lecture-read-menu button:hover,
+.lecture-read-menu button:focus-visible {
+  background: var(--moss-pale);
+  outline-offset: -2px;
+}
+
 .lecture-transcript {
   overflow-wrap: anywhere;
   display: grid;
@@ -445,6 +505,16 @@
   border-radius: 4px;
 }
 
+.lecture-reading [data-narration-line] {
+  cursor: text;
+  scroll-margin-block-start: 9rem;
+}
+
+.lecture-reading .lecture-turn,
+.lecture-reading .lecture-feedback {
+  scroll-margin-block-start: 9rem;
+}
+
 .lecture-room .is-speaking {
   color: #31270f;
   background: #fae7a8;
@@ -458,7 +528,10 @@
 }
 
 .lecture-option {
-  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
   border: 1px solid var(--line);
   background: var(--canvas);
   border-radius: 7px;
@@ -471,21 +544,13 @@
   background: var(--moss-pale);
 }
 
-.lecture-option button {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
+.lecture-option .secondary-button {
+  height: 34px;
+  padding: 0 8px;
 }
 
-.lecture-option button:enabled {
-  cursor: pointer;
-}
-
-.lecture-option button:disabled {
-  pointer-events: none;
+.lecture-option[data-selected='false'] button:disabled {
+  visibility: hidden;
 }
 
 .lecture-feedback {
@@ -532,6 +597,86 @@
   font-size: 12px;
 }
 
+.lecture-respect {
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.lecture-respect p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.lecture-respect strong {
+  display: inline-block;
+  min-width: 2ch;
+  margin-inline-start: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--moss-pale);
+  text-align: center;
+  font-family: var(--mono);
+}
+
+.lecture-respect small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.lecture-discussion {
+  display: grid;
+  gap: 12px;
+}
+
+.lecture-student {
+  border-inline-start: 3px solid var(--moss);
+  background: var(--canvas);
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.lecture-discussion h2 {
+  margin: 0 8px 2px;
+  font-size: 13px;
+}
+
+.lecture-teacher-reply {
+  padding-inline: 8px;
+}
+
+.lecture-thinking {
+  margin: 12px 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.lecture-thinking strong {
+  margin-inline-start: 6px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lecture-thinking .secondary-button {
+  height: 32px;
+}
+
+.lecture-aside {
+  margin: 12px 8px 0;
+  padding: 8px;
+  border-inline-start: 3px solid var(--gold);
+  background: var(--canvas);
+  border-radius: 6px;
+}
+
+.lecture-aside > p {
+  margin: 2px 8px 0;
+  font-size: 12px;
+}
+
 .lecture-nav {
   justify-content: space-between;
   margin-top: 16px;
@@ -555,5 +700,11 @@
 @media (max-width: 520px) {
   .lecture-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lecture-reading [data-narration-line],
+  .lecture-reading .lecture-turn,
+  .lecture-reading .lecture-feedback {
+    scroll-margin-block-start: 11rem;
   }
 }

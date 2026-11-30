@@ -1,15 +1,21 @@
-import { ArrowLeft, ArrowRight, Square, Volume2 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
-import type { Lecture, TeacherLine } from './lecture'
-import { useLectureNarration, type NarratedLine } from './useLectureNarration'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, Volume2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { thinkingTime, type Lecture, type QuestionTiming, type TeacherLine } from './lecture'
+import LectureReadMenu from './LectureReadMenu'
+import LectureThinking, { classQuips } from './LectureThinking'
+import { speechStartingAt, spokenText, useLectureNarration, type NarratedLine } from './useLectureNarration'
 
 const RichText = lazy(() => import('./RichText'))
 const storagePrefix = 'stillroom.lecture.v1.'
+const interactiveContent = 'a, button, input, select, textarea, [contenteditable]'
+
+type ReadMenu = { id: string; speech?: string; selection: string; x: number; y: number }
 
 type PageProgress = {
   turn: number
   replies: Record<number, string | number>
   drafts: Record<number, string>
+  asides?: Record<number, TeacherLine | null>
 }
 
 export type LectureSession = {
@@ -53,13 +59,34 @@ function numbered(lines: TeacherLine[], prefix: string): NarratedLine[] {
 function opening(beat: Lecture['pages'][number]['beats'][number], turn: number) {
   const lines = numbered(beat.lines, `turn-${turn}`)
   if (beat.kind === 'choice') lines.push(...numbered(beat.options, `options-${turn}`))
+  if (beat.kind === 'student') return [
+    ...lines.map(line => ({ ...line, student: true })),
+    ...numbered(beat.reply, `teacher-${turn}`),
+  ]
   return lines
 }
 
 function feedback(beat: Lecture['pages'][number]['beats'][number], reply: string | number | undefined, turn: number) {
-  if (reply === undefined || beat.kind === 'teach') return []
+  if (reply === undefined || beat.kind === 'teach' || beat.kind === 'student') return []
   const lines = beat.kind === 'reflect' ? beat.reveal : beat.options[Number(reply)]?.feedback ?? []
   return numbered(lines, `reply-${turn}`)
+}
+
+function asideLine(aside: TeacherLine, turn: number): NarratedLine {
+  return { ...aside, id: `aside-${turn}` }
+}
+
+function transcript(beats: Lecture['pages'][number]['beats'], progress: PageProgress) {
+  return beats.slice(0, progress.turn + 1).flatMap((beat, turn) => {
+    const aside = progress.asides?.[turn]
+    return [...opening(beat, turn), ...(aside ? [asideLine(aside, turn)] : []), ...feedback(beat, progress.replies[turn], turn)]
+  })
+}
+
+function classRespect(progress: PageProgress[]) {
+  return progress.flatMap(page => Object.values(page.replies)).reduce<number>(
+    (total, reply) => total + (typeof reply === 'number' ? 1 : reply.trim() ? 2 : 0), 0,
+  )
 }
 
 export default function LectureRoom({ session, onChange, onLeave }: {
@@ -71,16 +98,90 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   const current = lecture.pages[page]
   const pageProgress = progress[page]
   const visible = current?.beats.slice(0, pageProgress.turn + 1) ?? []
+  const readingQueue = current ? transcript(current.beats, pageProgress).filter(line => spokenText(line)) : []
+
   const narration = useLectureNarration(lecture.language)
   const [readNewTurns, setReadNewTurns] = useState(false)
+  const [followTranscript, setFollowTranscript] = useState(true)
+  const [readMenu, setReadMenu] = useState<ReadMenu | null>(null)
+  const room = useRef<HTMLElement>(null)
+  const readingIndex = readingQueue.findIndex(line => line.id === narration.position)
 
   useEffect(() => {
     document.getElementById('lecture-heading')?.focus({ preventScroll: true })
   }, [])
 
   useEffect(() => {
-    if (narration.highlight) document.getElementById(narration.highlight)?.scrollIntoView({ block: 'nearest' })
-  }, [narration.highlight])
+    if (followTranscript && narration.highlight && !narration.highlight.startsWith('aside-')) {
+      document.getElementById(narration.highlight)?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [followTranscript, narration.highlight])
+
+  function readFrom(index: number, speech?: string) {
+    if (!narration.available || !readingQueue[index]) return
+    const queue = readingQueue.slice(index)
+    if (speech) queue[0] = { ...queue[0], speech }
+    setReadNewTurns(true)
+    narration.read(queue)
+  }
+
+  function seek(offset: number) {
+    readFrom(readingIndex + offset)
+  }
+
+  useEffect(() => {
+    if (!current) return
+    function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+          !(event.target instanceof Element) || event.target.closest('input, textarea, select, [contenteditable], [role="menu"], dialog') ||
+          (event.target !== document.body && !room.current?.contains(event.target))) return
+      if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+        if (openReadMenu(event.target, 0, 0)) event.preventDefault()
+        return
+      }
+      if (!readNewTurns || event.shiftKey || window.getSelection()?.isCollapsed === false) return
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault()
+        seek(event.key === 'ArrowLeft' ? -1 : 1)
+      } else if (event.key.toLowerCase() === 'k' && narration.playing) {
+        event.preventDefault()
+        narration.togglePause()
+      }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  })
+
+  function readClickedLine(event: MouseEvent<HTMLElement>) {
+    if (!readNewTurns || event.defaultPrevented || !(event.target instanceof Element) ||
+        event.target.closest(interactiveContent) || window.getSelection()?.isCollapsed === false) return
+    const sentence = event.target.closest('[data-narration-line]')
+    if (sentence) readFrom(readingQueue.findIndex(line => line.id === sentence.id))
+  }
+
+  function openReadMenu(target: EventTarget | null, x: number, y: number) {
+    const selection = window.getSelection()
+    if (!narration.available || !selection?.rangeCount || selection.isCollapsed) return false
+    const range = selection.getRangeAt(0)
+    const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
+    const sentence = start?.closest('[data-narration-line]')
+    if (!sentence || !room.current?.contains(sentence)) return false
+    const line = readingQueue.find(line => line.id === sentence.id)
+    const selected = selection.toString().trim()
+    if (!line || !selected) return false
+    const targetLine = target instanceof Element && target.closest('[data-narration-line]')
+    if (targetLine && targetLine !== sentence && !selection.containsNode(targetLine, true)) return false
+    const prefix = new Range()
+    prefix.selectNodeContents(sentence)
+    prefix.setEnd(range.startContainer, range.startOffset)
+    const bounds = range.getBoundingClientRect()
+    setReadMenu({
+      id: line.id, selection: selected, speech: speechStartingAt(line, selected, prefix.toString()),
+      x: Math.max(8, Math.min(x || bounds.left, window.innerWidth - 224)),
+      y: Math.max(8, Math.min(y || bounds.bottom, window.innerHeight - 104)),
+    })
+    return true
+  }
 
   function focusPart(id: string) {
     window.requestAnimationFrame(() => document.getElementById(id)?.focus())
@@ -97,36 +198,48 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     if (readNewTurns) narration.read(feedback(current.beats[turn], reply, turn))
   }
 
+  function finishThinking(turn: number, timing: QuestionTiming) {
+    if (pageProgress.asides?.[turn] !== undefined || pageProgress.replies[turn] !== undefined) return
+    const pool = timing.quips ?? classQuips(lecture.language)
+    const used = new Set(progress.flatMap(page => Object.values(page.asides ?? {}).map(line => line?.text)))
+    const unused = pool.filter(line => !used.has(line.text))
+    const choices = unused.length ? unused : pool
+    const aside = choices[Math.floor(Math.random() * choices.length)] ?? null
+    updatePage({ asides: { ...pageProgress.asides, [turn]: aside } })
+    if (aside && readNewTurns) narration.read([asideLine(aside, turn)])
+  }
+
   function navigate(next: number) {
-    narration.stop()
+    narration.stop(true)
     onChange({ ...session, page: next, completed: session.completed || next === lecture.pages.length })
     window.scrollTo(0, 0)
     focusPart('lecture-heading')
     if (readNewTurns && next > page && lecture.pages[next]) {
-      const beats = lecture.pages[next].beats.slice(0, progress[next].turn + 1)
-      narration.read(beats.flatMap((beat, turn) => [
-        ...opening(beat, turn), ...feedback(beat, progress[next].replies[turn], turn),
-      ]))
+      narration.read(transcript(lecture.pages[next].beats, progress[next]))
     }
   }
 
   function display(line: NarratedLine, className = 'lecture-sentence') {
     const active = narration.highlight === line.id
-    return <div key={line.id} id={line.id} className={`${className}${active ? ' is-speaking' : ''}`} aria-current={active ? 'true' : undefined} lang={lecture.language} dir="auto">
+    return <div key={line.id} id={line.id} data-narration-line className={`${className}${active ? ' is-speaking' : ''}`} aria-current={active ? 'true' : undefined} lang={lecture.language} dir="auto">
       <Suspense fallback={line.text}><RichText text={line.text} /></Suspense>
     </div>
   }
 
   const lastTurn = visible[visible.length - 1]
-  const canContinue = lastTurn && (lastTurn.kind === 'teach' || pageProgress.replies[pageProgress.turn] !== undefined)
+  const canContinue = lastTurn && (lastTurn.kind === 'teach' || lastTurn.kind === 'student' || pageProgress.replies[pageProgress.turn] !== undefined)
 
-  return <main className="lecture-room">
+  return <main className={`lecture-room${readNewTurns ? ' lecture-reading' : ''}`} ref={room}>
     <header className="lecture-header">
       <button className="back-link" onClick={onLeave}><ArrowLeft size={16} /> Lectures</button>
       <p className="lecture-progress">{current ? `Page ${page + 1} of ${lecture.pages.length}` : 'Lecture complete'}</p>
       {current && <progress value={page + 1} max={lecture.pages.length} aria-label="Lecture page progress" />}
       <h1 id="lecture-heading" tabIndex={-1} lang={lecture.language} dir="auto">{current?.title ?? lecture.title}</h1>
       {current && <p className="lecture-title" lang={lecture.language} dir="auto">{lecture.title}</p>}
+      <div className="lecture-respect">
+        <p role="status">Class respect <strong>{classRespect(progress)}</strong></p>
+        <small>+1 for a committed choice · +2 for written reasoning</small>
+      </div>
     </header>
     {!current ? <section className="lecture-complete">
       <p>You've worked through all {lecture.pages.length} {lecture.pages.length === 1 ? 'page' : 'pages'}.</p>
@@ -135,16 +248,19 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     </section> : <>
       <div className="lecture-audio" role="group" aria-label="Read aloud controls">
         {narration.available ? <>
-          <button className="secondary-button" disabled={narration.playing} onClick={() => {
-            setReadNewTurns(true)
-            narration.read(visible.flatMap((beat, turn) => [
-              ...opening(beat, turn), ...feedback(beat, pageProgress.replies[turn], turn),
-            ]))
-          }}><Volume2 size={16} /> Read page aloud</button>
-          {readNewTurns && <button className="secondary-button" onClick={() => {
-            narration.stop()
-            setReadNewTurns(false)
-          }}><Square size={13} /> Turn off narration</button>}
+          <button className="secondary-button" disabled={narration.playing || !readingQueue.length} onClick={() => readFrom(0)}><Volume2 size={16} /> Read page aloud</button>
+          {readNewTurns && <div className="lecture-playback-controls" role="group" aria-label="Sentence playback">
+            <button className="secondary-button" aria-label="Previous sentence" aria-keyshortcuts="ArrowLeft" title="Previous sentence (Left arrow)" disabled={readingIndex <= 0} onClick={() => seek(-1)}><ChevronLeft size={18} /></button>
+            <button className="secondary-button" aria-label={narration.paused ? 'Resume narration' : 'Pause narration'} aria-keyshortcuts="K"
+              title={narration.paused ? 'Resume narration (K)' : 'Pause narration (K)'} disabled={!narration.playing}
+              onClick={narration.togglePause}>{narration.paused ? <Play size={16} /> : <Pause size={16} />}</button>
+            <button className="secondary-button" aria-label="Next sentence" aria-keyshortcuts="ArrowRight" title="Next sentence (Right arrow)" disabled={readingIndex + 1 >= readingQueue.length} onClick={() => seek(1)}><ChevronRight size={18} /></button>
+            <button className="secondary-button" aria-label="Turn off narration" title="Turn off narration" onClick={() => {
+              narration.stop(true)
+              setReadNewTurns(false)
+            }}><Square size={14} /></button>
+            {readingIndex >= 0 && <span className="lecture-reading-position">Sentence {readingIndex + 1} of {readingQueue.length}</span>}
+          </div>}
           {(narration.voices.length > 0 || narration.neuralEnabled) && <label>Voice <select value={narration.voiceId} onChange={event => {
             narration.selectVoice(event.target.value)
             setReadNewTurns(false)
@@ -158,24 +274,46 @@ export default function LectureRoom({ session, onChange, onLeave }: {
             </optgroup>}
           </select></label>}
         </> : <p>Read aloud is unavailable in this browser.</p>}
-        {narration.neuralVoices.length > 0 && <p>{narration.neuralEnabled
+        {readNewTurns && <>
+          <label className="lecture-follow"><input type="checkbox" checked={followTranscript} onChange={event => setFollowTranscript(event.target.checked)} /> Follow narration</label>
+          <span className="lecture-reading-position">← / → to skip · K to pause or resume</span>
+        </>}
+        {!readNewTurns && narration.neuralVoices.length > 0 && <p>{narration.neuralEnabled
           ? 'Azure voices send the spoken lesson text to Microsoft.'
           : 'English and Farsi neural voices are available with the local Azure Speech setup.'}</p>}
         {narration.audioError && <p role="status">{narration.audioError}</p>}
       </div>
-      <article className="lecture-transcript" aria-label="Lesson transcript">
+      <article className="lecture-transcript" aria-label="Lesson transcript" onClick={readClickedLine} onContextMenu={event => {
+        if (openReadMenu(event.target, event.clientX, event.clientY)) event.preventDefault()
+      }}>
         {visible.map((beat, turn) => {
           const reply = pageProgress.replies[turn]
           const openingLines = numbered(beat.lines, `turn-${turn}`)
           const feedbackLines = feedback(beat, reply, turn)
+          if (beat.kind === 'student') return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn lecture-discussion" tabIndex={-1} aria-label="Class discussion">
+            <div className="lecture-student">
+              <h2 lang={lecture.language} dir="auto">{beat.name}</h2>
+              {openingLines.map(line => display(line))}
+            </div>
+            <div className="lecture-teacher-reply">
+              <h2>Teacher</h2>
+              {numbered(beat.reply, `teacher-${turn}`).map(line => display(line))}
+            </div>
+          </section>
+          const timing = beat.kind === 'teach' ? undefined : beat.timing
+          const aside = pageProgress.asides?.[turn]
           return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={beat.kind === 'teach' ? 'Teacher' : 'Teacher asks'}>
             <div dir="auto">{openingLines.map(line => display(line))}</div>
             {beat.kind === 'choice' && <div className="lecture-choices" role="group" aria-label="Choose a response">
               {beat.options.map((option, index) => {
                 const id = `options-${turn}-${index}`
-                return <div className="lecture-option" key={id} data-selected={reply === index}>
+                return <div className="lecture-option" key={id} data-selected={reply === index} onClick={event => {
+                  if (!readNewTurns && event.target instanceof Element && !event.target.closest(interactiveContent) &&
+                      window.getSelection()?.isCollapsed !== false) reveal(turn, index)
+                }}>
                   {display({ ...option, id }, 'lecture-option-text')}
-                  <button type="button" aria-labelledby={id} disabled={reply !== undefined} aria-pressed={reply === index} onClick={() => reveal(turn, index)} />
+                  <button type="button" className="secondary-button" aria-labelledby={id} disabled={reply !== undefined}
+                    aria-pressed={reply === index} onClick={() => reveal(turn, index)}>{reply === index ? 'Chosen' : 'Choose'}</button>
                 </div>
               })}
             </div>}
@@ -188,6 +326,15 @@ export default function LectureRoom({ session, onChange, onLeave }: {
                 <button className="secondary-button" onClick={() => reveal(turn, pageProgress.drafts[turn]?.trim() ?? '')}>Show the teacher's reasoning <ArrowRight size={15} /></button>
               </> : reply && <p className="lecture-draft" dir="auto"><strong>Your reasoning</strong>{reply}</p>}
             </div>}
+            {timing && reply === undefined && aside === undefined && <LectureThinking
+              seconds={timing.seconds ?? thinkingTime[timing.difficulty]}
+              narrating={narration.playing}
+              onExpire={() => finishThinking(turn, timing)}
+            />}
+            {aside !== undefined && <div className="lecture-aside" role={reply === undefined && !readNewTurns ? 'status' : undefined}>
+              {aside && display(asideLine(aside, turn))}
+              {reply === undefined && <p>Thinking time is up. You can keep working.</p>}
+            </div>}
             {feedbackLines.length > 0 && <section className="lecture-feedback" id={`feedback-${turn}`} aria-label="Teacher response" tabIndex={-1}>
               <h2>{beat.kind === 'reflect' ? "Teacher's reasoning" : 'Teacher response'}</h2>
               <div dir="auto">{feedbackLines.map(line => display(line))}</div>
@@ -195,6 +342,15 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           </section>
         })}
       </article>
+      {readMenu && <LectureReadMenu
+        {...readMenu}
+        onClose={() => setReadMenu(null)}
+        onRead={() => {
+          setReadMenu(null)
+          window.getSelection()?.removeAllRanges()
+          readFrom(readingQueue.findIndex(line => line.id === readMenu.id), readMenu.speech)
+        }}
+      />}
       <nav className="lecture-nav" aria-label="Lecture navigation">
         <button className="secondary-button" disabled={page === 0} onClick={() => navigate(page - 1)}><ArrowLeft size={15} /> Previous page</button>
         {canContinue && <button className="primary-button" onClick={() => {

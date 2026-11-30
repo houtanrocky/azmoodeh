@@ -13,7 +13,14 @@ export const demoLecture: Lecture = {
           { text: 'Now let the second variable feed into the first.' },
           { text: '$$\nA=\\begin{pmatrix}1/2 & 1\\\\ 0 & 1/2\\end{pmatrix}\n$$', speech: 'The state update has one half on each diagonal, one above the diagonal, and zero below.' },
         ] },
-        { kind: 'choice', lines: [
+        { kind: 'student', name: 'Mina', lines: [
+          { text: 'I thought a repeated eigenvalue meant both coordinates behave the same way.' },
+          { text: 'What is that extra one in the matrix actually doing?' },
+        ], reply: [
+          { text: 'Good question. Read the first row as a recipe for updating the first variable.' },
+          { text: 'Try the next prediction with that recipe in mind.' },
+        ] },
+        { kind: 'choice', timing: { difficulty: 'quick' }, lines: [
           { text: 'Both eigenvalues are one half, so surely the first variable will just halve at every step.' },
           { text: 'Would you sign off on that prediction for every starting state?' },
         ], options: [
@@ -29,6 +36,12 @@ export const demoLecture: Lecture = {
         { kind: 'teach', lines: [
           { text: 'In a coupled controller, this is why a list of stable poles alone can miss a large transient in a particular output.' },
           { text: 'The poles tell you about eventual decay here, while the coupling and your starting state shape what happens before then.' },
+        ] },
+        { kind: 'student', name: 'Reza', lines: [
+          { text: 'I get the one-step example, but how can the first state grow if the system is stable?' },
+        ], reply: [
+          { text: 'Stability here describes where the states end up over many steps.' },
+          { text: 'We just showed that one component can grow during a particular step before eventual decay.' },
         ] },
       ],
     },
@@ -48,7 +61,7 @@ export const demoLecture: Lecture = {
             { text: 'Two independent eigenvectors span the whole space, and multiplying each by the same scalar forces that action in any basis.' },
           ] },
         ] },
-        { kind: 'reflect', lines: [
+        { kind: 'reflect', timing: { difficulty: 'hard' }, lines: [
           { text: 'Suppose you cannot compute any eigenvectors but can check two independent calibration inputs.' },
           { text: 'Both come back exactly halved in one update. Under what assumption does this certify the result for every input?' },
         ], reveal: [
@@ -72,7 +85,14 @@ export const demoLectureFarsi: Lecture = {
         { text: 'فرض کنید دو متغیر حالت داریم و در هر گام، نیمی از مقدار قبلی هر متغیر باقی می‌ماند.' },
         { text: 'حالا در همان گام، مقدار قبلی متغیر دوم را هم به متغیر اول اضافه می‌کنیم.' },
       ] },
-      { kind: 'choice', lines: [
+      { kind: 'student', name: 'مینا', lines: [
+        { text: 'فکر می‌کردم وقتی مقدارهای ویژه برابرند، هر دو مؤلفه باید یک جور تغییر کنند.' },
+        { text: 'پس اضافه کردن متغیر دوم دقیقاً چه فرقی ایجاد می‌کند؟' },
+      ], reply: [
+        { text: 'سؤال خوبی است. فعلاً فقط به فرمول به‌روزرسانی متغیر اول نگاه کن.' },
+        { text: 'حالا پیش‌بینی بعدی را با همان فرمول بسنج.' },
+      ] },
+      { kind: 'choice', timing: { difficulty: 'quick' }, lines: [
         { text: 'هر دو مقدار ویژه یک‌دوم‌اند؛ پس متغیر اول همیشه در هر گام نصف می‌شود.' },
         { text: 'حاضرید این پیش‌بینی را برای هر حالت اولیه تأیید کنید؟' },
       ], options: [
