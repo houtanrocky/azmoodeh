@@ -212,7 +212,13 @@ export function parseDailyQuestion(raw: string, subject: string, day: string): Q
   if (!isRecord(value) || value.format !== dailyFormat) throw new Error('Paste the daily question JSON from the generated prompt.')
   if (value.subject !== subject || value.date !== day) throw new Error(`The JSON must be for ${subject} on ${day}. Check the selected subject and date.`)
   if (!Array.isArray(value.questions) || value.questions.length !== 1) throw new Error('A daily question import must contain exactly one question.')
-  return validateExam(value).questions[0]
+  const [rawQuestion] = value.questions
+  const question = isRecord(rawQuestion) && Array.isArray(rawQuestion.hints)
+    ? { ...rawQuestion, hints: rawQuestion.hints.map((hint, index) => typeof hint === 'string'
+      ? { label: `Hint ${index + 1}`, text: hint, cost: [12, 24, 38][index] ?? 38 }
+      : hint) }
+    : rawQuestion
+  return validateExam({ ...value, questions: [question] }).questions[0]
 }
 
 export function validateExam(value: unknown): Exam {
