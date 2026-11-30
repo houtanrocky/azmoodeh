@@ -1,3 +1,5 @@
+import { lectureMode, validateLecture } from './lecture'
+
 export type Hint = { label: string; text: string; cost: number }
 export type Choice = { id: string; text: string }
 export type QuestionType = 'multiple-choice' | 'short-answer' | 'free-response' | 'proof'
@@ -91,17 +93,18 @@ export const demoExam: Exam = {
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const keep = (source: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
 
-/** Accept the exam object directly or wrapped in common LLM response envelopes. */
-function findExam(value: unknown, depth = 0): unknown {
+/** Accept study documents directly or wrapped in common LLM response envelopes. */
+function findStudyDocument(value: unknown, includeLectures = false, depth = 0): unknown {
   if (!isRecord(value) || depth > 6) return null
+  if (includeLectures && value.mode === lectureMode) return value
   if (Array.isArray(value.questions)) return value
-  for (const key of ['exam', 'data', 'result', 'output', 'content', 'response', 'quiz']) {
-    const found = findExam(value[key], depth + 1)
+  for (const key of ['exam', 'lecture', 'data', 'result', 'output', 'content', 'response', 'quiz']) {
+    const found = findStudyDocument(value[key], includeLectures, depth + 1)
     if (found) return found
   }
   // Some models add an arbitrary wrapper key; inspect object-valued properties as a fallback.
   for (const nested of Object.values(value)) {
-    const found = findExam(nested, depth + 1)
+    const found = findStudyDocument(nested, includeLectures, depth + 1)
     if (found) return found
   }
   return null
@@ -169,30 +172,41 @@ function unwrapMarkdownCopy(raw: string): string | undefined {
     }))
 }
 
-function decodeExam(raw: string): unknown {
+function decodeStudyJson(raw: string, includeLectures: boolean): unknown {
   for (const candidate of jsonCandidates(raw)) {
     try {
       let decoded: unknown
       try { decoded = JSON.parse(candidate) }
       catch { decoded = JSON.parse(escapeInvalidJsonBackslashes(candidate)) }
-      const parsed = findExam(decoded)
+      const parsed = findStudyDocument(decoded, includeLectures)
       if (parsed) return parsed
     } catch { /* Try the next balanced object, which may be the actual exam. */ }
   }
 }
 
-export function parseExam(raw: string): Exam {
-  let value = decodeExam(raw)
+function readStudyJson(raw: string, includeLectures: boolean) {
+  let value = decodeStudyJson(raw, includeLectures)
   if (!value) {
     const unwrapped = unwrapMarkdownCopy(raw)
-    if (unwrapped) value = decodeExam(unwrapped)
+    if (unwrapped) value = decodeStudyJson(unwrapped, includeLectures)
   }
+  return value
+}
+
+export function parseStudyDocument(raw: string) {
+  const value = readStudyJson(raw, true)
+  if (!isRecord(value)) throw new Error('Could not find an exam or lecture. An exam needs a questions array. A lecture needs mode "smart-teacher-lecturing" and a pages array.')
+  return value.mode === lectureMode ? validateLecture(value) : validateExam(value)
+}
+
+export function parseExam(raw: string): Exam {
+  const value = readStudyJson(raw, false)
   if (!value) throw new Error('Could not find a valid JSON exam. Paste the exam object, even if it is surrounded by extra text.')
   return validateExam(value)
 }
 
 export function validateExam(value: unknown): Exam {
-  const found = findExam(value)
+  const found = findStudyDocument(value)
   if (!found) throw new Error('The JSON must contain an exam object with a questions array.')
   const exam = found as Record<string, unknown>
   if (typeof exam.title !== 'string' || !exam.title.trim() || !Array.isArray(exam.questions) || exam.questions.length === 0) throw new Error('Add a title and at least one question.')

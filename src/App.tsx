@@ -2,13 +2,17 @@ import { listAttempts, saveAttempt } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { demoExam, parseExam, type Exam, type Question, type QuestionType } from './exam'
+import { demoExam, parseExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
+import { lectureMode, type Lecture } from './lecture'
+import { demoLecture, demoLectureFarsi } from './lectureDemo'
+import LectureRoom, { loadLectureSessions, newLectureSession, saveLectureSession, type LectureSession } from './LectureRoom'
+import LectureSetup from './LectureSetup'
 import MathToolbox from './MathToolbox'
 import { relatednessLevels, studyInstructions, studyPurposes, type Relatedness, type StudyPurpose } from './studyPurpose'
 import { buildReview, mistakeSource, questionHistory, reviewLimit, topicStatistics, type ReviewHistory } from './questionHistory'
 import TopicStatistics from './TopicStatistics'
 
-type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics'
+type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture'
 export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory }
 type PromptSpec = { subject: string; goal: string; level: string; mode: Exam['mode']; style: string; hideOptionsUntilWork: boolean; includeReferences: boolean; includeStudyGuide: boolean; questionCounts: Record<QuestionType, number>; choicesPerQuestion: number }
 const defaultPrompt: PromptSpec = { subject: 'Advanced linear algebra', goal: 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.', level: 'Advanced graduate', mode: 'washback', style: 'Difficult but fair. Favor proof insight, counterexamples, subtle assumptions, and calculations that reveal conceptual gaps.', hideOptionsUntilWork: false, includeReferences: false, includeStudyGuide: false, questionCounts: { 'multiple-choice': 0, 'short-answer': 6, 'free-response': 0, proof: 4 }, choicesPerQuestion: 4 }
@@ -136,6 +140,9 @@ export default function App() {
     try { return localStorage.getItem('stillroom.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
   })
   const [screen, setScreen] = useState<Screen>('welcome')
+  const [lectureSessions, setLectureSessions] = useState<LectureSession[]>([])
+  const [lectureSession, setLectureSession] = useState<LectureSession | null>(null)
+  const [lectureStorageError, setLectureStorageError] = useState('')
   const [mode, setMode] = useState<Exam['mode']>(demoExam.mode)
   const [run, setRun] = useState<RunData | null>(null)
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
@@ -165,6 +172,7 @@ export default function App() {
   const [explainCopied, setExplainCopied] = useState(false)
   const [explanationExpanded, setExplanationExpanded] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const importDialogRef = useRef<HTMLDialogElement>(null)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const questionMapRef = useRef<HTMLDialogElement>(null)
   const finishDialogRef = useRef<HTMLDialogElement>(null)
@@ -174,6 +182,9 @@ export default function App() {
   useEffect(() => {
     if (confirmFinish) finishDialogRef.current?.showModal()
   }, [confirmFinish])
+  useEffect(() => {
+    if (jsonOpen) importDialogRef.current?.showModal()
+  }, [jsonOpen])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -260,6 +271,10 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
   useEffect(() => {
+    try { setLectureSessions(loadLectureSessions()) }
+    catch { setLectureStorageError('Lecture storage is unavailable in this browser.') }
+  }, [])
+  useEffect(() => {
     let mounted = true
     async function load() {
       const raw = localStorage.getItem(SAVE_KEY)
@@ -316,6 +331,29 @@ export default function App() {
     setConfirmFinish(false)
   }
   const openImport = () => { setJsonText(''); setError(''); setJsonOpen(true) }
+  const updateLecture = (session: LectureSession) => {
+    const updated = { ...session, updated: Date.now() }
+    setLectureSession(updated)
+    setLectureSessions(sessions => [updated, ...sessions.filter(item => item.id !== updated.id)])
+    try {
+      saveLectureSession(updated)
+      setLectureStorageError('')
+    } catch { setLectureStorageError('Lecture progress could not be saved on this device.') }
+  }
+  const openLectures = () => {
+    setScreen('lectures')
+    window.scrollTo(0, 0)
+  }
+  const resumeLecture = (session: LectureSession) => {
+    setLectureSession(session)
+    setScreen('lecture')
+    window.scrollTo(0, 0)
+  }
+  const startLecture = (lecture: Lecture) => {
+    const session = newLectureSession(lecture)
+    resumeLecture(session)
+    updateLecture(session)
+  }
   const applyUpdate = async () => {
     setUpdating(true)
     setUpdateError('')
@@ -328,8 +366,13 @@ export default function App() {
     }
   }
   const importJson = (raw: string) => {
-    try { const parsed = parseExam(raw); setJsonText(JSON.stringify(parsed, null, 2)); setJsonOpen(false); startWith(parsed, parsed.mode) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not read this exam JSON.') }
+    try {
+      const parsed = parseStudyDocument(raw)
+      setJsonText(JSON.stringify(parsed, null, 2))
+      setJsonOpen(false)
+      if (parsed.mode === lectureMode) startLecture(parsed)
+      else startWith(parsed, parsed.mode)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not read this study JSON.') }
   }
   const score = (source: RunData) => source.exam.questions.reduce((total, q) => {
     if (!source.committed.includes(q.id) || (questionType(q) === 'multiple-choice' ? source.answers[q.id] !== q.answer : source.selfGrades[q.id] !== 'met')) return total
@@ -431,11 +474,21 @@ export default function App() {
     </header>
 
     {storageError && <p role="alert" className="storage-alert">{storageError}</p>}
+    {(screen === 'lectures' || screen === 'lecture') && lectureStorageError && <p role="alert" className="storage-alert">{lectureStorageError}</p>}
     {updateAvailable && <div className="app-update">
       <p role="status">{updateError || 'A Stillroom update is ready.'}</p>
       <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
     </div>}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
+    {screen === 'lectures' && <LectureSetup
+      sessions={lectureSessions}
+      onResume={resumeLecture}
+      onSample={() => startLecture(demoLecture)}
+      onFarsiSample={() => startLecture(demoLectureFarsi)}
+      onImport={openImport}
+      onBack={goHome}
+    />}
+    {screen === 'lecture' && lectureSession && <LectureRoom key={lectureSession.id} session={lectureSession} onChange={updateLecture} onLeave={openLectures} />}
     {screen === 'library' && <main className="exam-library">
       <button className="back-link" onClick={goHome}><ArrowLeft size={15} /> Home</button>
       <h1>Your exams</h1>
@@ -501,6 +554,10 @@ export default function App() {
     {screen === 'welcome' && ready && <main className="study-home">
       <h1>Study</h1>
       <div className="home-sessions">
+        <section className="home-session">
+          <div><h2>Smart Teacher Lecturing</h2><p>Think through challenging claims with an interactive, read-aloud teacher.</p></div>
+          <button className="secondary-button" onClick={openLectures}>Open lectures <ArrowRight size={16} /></button>
+        </section>
         {pendingExam && <section className="home-session">
           <div><h2>{pendingExam.exam.title}</h2><p>{answeredCount(pendingExam)} of {pendingExam.exam.questions.length} answered</p></div>
           <button className="primary-button" onClick={() => resumeAttempt(pendingExam)}>Continue session <ArrowRight size={16} /></button>
@@ -623,7 +680,35 @@ export default function App() {
       </div>
     </main>}
 
-    {jsonOpen && <div className="modal-backdrop" onClick={() => setJsonOpen(false)}><section className="json-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="import-title">Import an exam</h2><button className="icon-button" onClick={() => setJsonOpen(false)} aria-label="Close"><X size={17} /></button></div><p className="modal-copy">Choose a JSON file or paste the exam below.</p><button className="file-drop" onClick={() => fileRef.current?.click()}><FileJson2 size={19} /><span><b>Choose a JSON file</b><small>The file stays on your device</small></span><ArrowRight size={15} /></button><input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async e => { const file = e.target.files?.[0]; if (file) importJson(await file.text()) }} /><div className="textarea-label">OR PASTE JSON</div><textarea value={jsonText} onChange={e => setJsonText(e.target.value)} placeholder="Paste your exam JSON here" spellCheck={false} /><div className="modal-bottom">{error && <span className="error-text">{error}</span>}<button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>Use and start exam <ArrowRight size={15} /></button></div><button className="format-link" onClick={() => setJsonText(JSON.stringify(demoExam, null, 2))}>View a complete example format</button></section></div>}
+    {jsonOpen && <dialog ref={importDialogRef} className="json-modal import-dialog" aria-labelledby="import-title" onClose={() => setJsonOpen(false)} onClick={event => {
+      if (event.target !== event.currentTarget) return
+      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) event.currentTarget.close()
+    }}>
+      <div className="modal-heading">
+        <h2 id="import-title">{screen === 'lectures' ? 'Import a lecture' : 'Import study material'}</h2>
+        <button className="icon-button" onClick={() => importDialogRef.current?.close()} aria-label="Close"><X size={17} /></button>
+      </div>
+      <p className="modal-copy">Choose a JSON file or paste JSON from a Stillroom prompt.</p>
+      <button className="file-drop" onClick={() => fileRef.current?.click()}><FileJson2 size={19} /><span><b>Choose a JSON file</b><small>The file stays on your device</small></span><ArrowRight size={15} /></button>
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        try { importJson(await file.text()) }
+        catch { setError('This file could not be read. Try choosing it again or paste the JSON.') }
+      }} />
+      <label className="textarea-label" htmlFor="study-json">Or paste JSON</label>
+      <textarea id="study-json" value={jsonText} onChange={event => { setJsonText(event.target.value); setError('') }} placeholder="Paste your JSON here" spellCheck={false} />
+      <div className="modal-bottom">
+        {error && <span className="error-text" role="alert">{error}</span>}
+        <button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>Import and start <ArrowRight size={15} /></button>
+      </div>
+      <button className="format-link" onClick={() => {
+        setError('')
+        setJsonText(JSON.stringify(screen === 'lectures' || screen === 'lecture' ? demoLecture : demoExam, null, 2))
+      }}>View a complete example format</button>
+    </dialog>}
 
     {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">Build an exam prompt</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label="Close"><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">Copy the prompt into your AI tool, then import the exam JSON it returns.</p><div className="prompt-fields">
       <label className="prompt-style">Study purpose

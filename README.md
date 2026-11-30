@@ -11,6 +11,19 @@ npm run dev
 
 Create a production build with `npm run build`.
 
+## Natural lecture voices
+
+Stillroom can use Azure Speech for Jenny and Brian in English (`en-US`) and Dilara and Farid in Farsi (`fa-IR`). Create an Azure Speech resource and add its key and region to an ignored `.env.local` file in the repository root. [Azure Speech setup](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/get-started-text-to-speech)
+
+```dotenv
+STILLROOM_AZURE_SPEECH_KEY=your-speech-resource-key
+STILLROOM_AZURE_SPEECH_REGION=your-speech-resource-region
+```
+
+Run `npm run dev` or restart it after editing the file. Open **Study → Open lectures**, try either sample lecture, and pick a voice under **Azure neural voices**. Use `en-US` or `fa-IR` in imported lesson JSON to get the matching voice choices. The same setup also works with local `npm run preview`.
+
+The key stays in the local server. Azure receives the spoken lesson text when you select an Azure voice and play it. The browser caches recently played clips in memory and highlights each sentence during playback. The static GitHub Pages build uses browser voices.
+
 ## Install and study offline
 
 Open the production site over HTTPS and use your browser's install or Add to Home Screen option. After the first online visit finishes caching the app, you can open Stillroom and use your saved exams offline. To try this locally, run `npm run build` followed by `npm run preview`.

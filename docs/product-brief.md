@@ -46,6 +46,16 @@ Users can also skip prompt generation and import a JSON file or paste JSON writt
 - Show feedback and explanation after a choice.
 - Present a final summary when the user finishes.
 
+### Smart Teacher Lecturing
+
+The Study home opens a classroom that presents a lesson page one turn at a time. The teacher can introduce an idea, ask the learner to commit to a response, or pause for an optional written reflection. A committed choice reveals the feedback for that response. A reflection reveals a model reasoning path. Later turns can build on the distinction with an engineering example or a transfer question. The classroom saves progress and reflection drafts in the current browser and supports reviewing earlier pages.
+
+The lecture prompt builder accepts a topic or learning goal, learner level, language, page count, and optional source material. The prompt requests plausible claims, varied outcomes, choice-specific feedback, and concrete applications. The learner imports the JSON returned by their AI tool and takes the authored lesson in Stillroom.
+
+Lecture JSON uses `mode: "smart-teacher-lecturing"`, `title`, optional `language` (a BCP 47 language tag), and a nonempty `pages` array. Each page has a `title` and nonempty `beats` array. Every beat has `kind` and a nonempty `lines` array of `{text, speech?}` entries. A `teach` beat presents its lines. A `choice` beat adds at least two distinct `{text, speech?, feedback}` options. A `reflect` beat adds a `reveal` array. Both `feedback` and `reveal` contain one or more line entries. Write one sentence or equation per line for narration highlighting. Markdown and LaTeX render on screen. Provide plain spoken wording in `speech` for equations and difficult notation.
+
+Read aloud supports browser voices and optional Azure Speech neural voices in English and Farsi through the local server. It highlights each sentence while spoken and continues with newly revealed turns until the learner turns narration off. See the [setup instructions](../README.md#natural-lecture-voices).
+
 ## Exam data contract
 
 The root exam object includes `title`, optional `subtitle` and `subject`, `mode` (`washback` or `feedback`), optional `pointsPerQuestion`, optional `hideOptionsUntilWork`, and a nonempty `questions` array. Every question has a unique `id`, `type`, and `prompt`. Supported types are `multiple-choice`, `short-answer`, `free-response`, and `proof`. Multiple-choice items include at least two `{id, text}` choices, an `answer` matching a choice ID, and an `explanation`; generated exams also include `choiceExplanations`, keyed by every incorrect choice ID. Written items have no choices and include `expectedAnswer` (the model solution) and `rubric` (grading criteria); optional `explanation` can add context. The learner writes and submits a response, then compares it with the model answer and rubric and self-marks it. The app does not automatically grade written work or contact an instructor. Hints have `label`, `text`, and numeric `cost`. Questions may also include `topic`, `difficulty` (`gentle`, `deep`, or `brutal`), and their own `points` value.
