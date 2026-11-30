@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, Volume2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { thinkingTime, type AnswerOption, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type LectureFollowUp, type QuestionTiming, type TeacherLine } from './lecture'
+import LectureBackdrop, { readLectureBackground } from './LectureBackdrop'
 import LectureReadMenu from './LectureReadMenu'
 import LectureSeating from './LectureSeating'
 import LectureThinking, { classQuips } from './LectureThinking'
@@ -131,6 +132,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
 
   const narration = useLectureNarration(lecture.language)
   const [readNewTurns, setReadNewTurns] = useState(false)
+  const [background, setBackground] = useState(readLectureBackground)
   const [followTranscript, setFollowTranscript] = useState(true)
   const [readMenu, setReadMenu] = useState<ReadMenu | null>(null)
   const room = useRef<HTMLElement>(null)
@@ -332,9 +334,13 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   const activeLine = narration.paused ? undefined : readingQueue.find(line => line.id === narration.highlight)
   const speaking = activeLine?.student ? activeLine.classmateId : activeLine ? 'teacher' : undefined
 
-  return <main className={`lecture-room${lecture.classmates?.length ? ' lecture-classroom' : ''}${readNewTurns ? ' lecture-reading' : ''}`} ref={room}>
+  return <div className="lecture-scene" data-lecture-background={background}>
+  <main className={`lecture-room${lecture.classmates?.length ? ' lecture-classroom' : ''}${readNewTurns ? ' lecture-reading' : ''}`} ref={room}>
     <header className="lecture-header">
-      <button className="back-link" onClick={onLeave}><ArrowLeft size={16} /> Lectures</button>
+      <div className="lecture-header-controls">
+        <button className="back-link" onClick={onLeave}><ArrowLeft size={16} /> Lectures</button>
+        <LectureBackdrop current={background} onChange={setBackground} />
+      </div>
       <p className="lecture-progress">{current ? `Page ${page + 1} of ${lecture.pages.length}` : 'Lecture complete'}</p>
       {current && <progress value={page + 1} max={lecture.pages.length} aria-label="Lecture page progress" />}
       <h1 id="lecture-heading" tabIndex={-1} lang={lecture.language} dir="auto">{current?.title ?? lecture.title}</h1>
@@ -483,4 +489,5 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     </>}
     </div>
   </main>
+  </div>
 }

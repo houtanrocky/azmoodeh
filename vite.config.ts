@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{html,js,css,svg,png,woff,woff2,ttf,webmanifest}'],
+          globPatterns: ['**/*.{html,js,css,svg,png,webp,woff,woff2,ttf,webmanifest}'],
           navigateFallback: 'index.html',
         },
       }),

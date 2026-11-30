@@ -16,21 +16,30 @@ export default function LectureSeating({ classmates, speaking, language }: {
 
   return <aside className="lecture-seating" aria-labelledby={headingId} data-expanded={expanded}>
     <h2 id={headingId} className="lecture-seating-heading">
-      <span className="lecture-seating-title"><Users size={17} aria-hidden="true" /> Classroom <small>{seatCount}</small></span>
+      <span className="lecture-seating-title">
+        <span className="lecture-seating-icon"><Users size={17} aria-hidden="true" /></span>
+        Classroom <small>{seatCount}</small>
+      </span>
       <button type="button" className="lecture-seating-toggle" aria-expanded={expanded} aria-controls={chartId} onClick={() => setExpanded(value => !value)}>
-        <Users size={17} aria-hidden="true" /> Classroom <small>{seatCount}</small><ChevronDown size={17} aria-hidden="true" />
+        <span className="lecture-seating-icon"><Users size={17} aria-hidden="true" /></span>
+        Classroom <small>{seatCount}</small><ChevronDown size={17} aria-hidden="true" />
       </button>
     </h2>
     <div id={chartId} className="lecture-seat-map">
-      <div className="lecture-seat lecture-seat-teacher" data-speaking={speaking === 'teacher'} aria-current={speaking === 'teacher' ? 'true' : undefined}>
-        <span className="lecture-desk" lang={language} dir="auto">{teacher}</span>
+      <div className="lecture-room-front">
+        <div className="lecture-chalkboard" aria-hidden="true" />
+        <div className="lecture-seat lecture-seat-teacher" data-speaking={speaking === 'teacher'} aria-current={speaking === 'teacher' ? 'true' : undefined}>
+          <span className="lecture-desk" lang={language} dir="auto">{teacher}</span>
+          {speaking === 'teacher' && <Volume2 className="lecture-seat-audio" size={13} aria-hidden="true" />}
+        </div>
       </div>
-      <ol className="lecture-seats" aria-label="Classmate seats">
+      <ol className="lecture-seats" role="list" aria-label="Classmate seats">
         {classmates.map(classmate => {
           const active = speaking === classmate.id
           return <li key={classmate.id} className="lecture-seat" data-speaking={active} aria-current={active ? 'true' : undefined}>
             <span className="lecture-desk" lang={language} dir="auto">{classmate.name}</span>
             <span className="lecture-chair" aria-hidden="true" />
+            {active && <Volume2 className="lecture-seat-audio" size={13} aria-hidden="true" />}
           </li>
         })}
       </ol>
