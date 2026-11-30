@@ -36,7 +36,7 @@ export default function LectureSetup({ sessions, onResume, onSample, onFarsiSamp
   return <main className="lecture-setup">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> Study</button>
     <h1>Smart Teacher Lecturing</h1>
-    <p className="lecture-intro">Work through a lesson one exchange at a time. Make a prediction, defend an assumption, or try a new application before hearing the teacher’s response.</p>
+    <p className="lecture-intro">Join a class of twelve. Follow your classmates’ reasoning, make your own predictions, and see how everyone’s stance changes as the discussion unfolds.</p>
     <div className="lecture-setup-actions">
       <button className="primary-button" onClick={onSample}>Try the sample lecture <ArrowRight size={16} /></button>
       <button className="secondary-button" onClick={onFarsiSample}>Try the Farsi sample</button>

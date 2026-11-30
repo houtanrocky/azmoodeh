@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { TeacherLine } from './lecture'
 import { azureVoices, lectureSpeechPath } from './lectureVoices'
 
-export type NarratedLine = TeacherLine & { id: string; student?: boolean }
-type SpokenLine = Pick<NarratedLine, 'id' | 'text' | 'student'>
+export type NarratedLine = TeacherLine & { id: string; student?: boolean; classmateId?: string; seat?: number }
+type SpokenLine = Pick<NarratedLine, 'id' | 'text' | 'student' | 'seat'>
 const localOrigins = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export function spokenText(line: TeacherLine) {
@@ -173,7 +173,7 @@ export function useLectureNarration(language: string | undefined) {
   function read(lines: NarratedLine[]) {
     stop()
     setAudioError('')
-    const queue = lines.map(line => ({ id: line.id, text: spokenText(line), student: line.student })).filter(line => line.text)
+    const queue = lines.map(line => ({ id: line.id, text: spokenText(line), student: line.student, seat: line.seat })).filter(line => line.text)
     if (!queue.length) return
     setPosition(queue[0].id)
     const neural = neuralEnabled && neuralVoices.find(voice => voice.id === selectedVoiceId)
@@ -200,7 +200,7 @@ export function useLectureNarration(language: string | undefined) {
       ?? available.find(item => item.lang.toLowerCase() === tag && item.default)
       ?? available.find(item => item.lang.toLowerCase() === tag)
       ?? available.find(item => item.lang.toLowerCase().split('-')[0] === primaryLanguage)
-    const studentVoice = available.find(item => item.voiceURI !== voice?.voiceURI
+    const studentVoices = available.filter(item => item.voiceURI !== voice?.voiceURI
       && item.lang.toLowerCase().split('-')[0] === primaryLanguage)
 
     function speak(index: number) {
@@ -211,6 +211,7 @@ export function useLectureNarration(language: string | undefined) {
       }
       const utterance = new SpeechSynthesisUtterance(line.text)
       utterance.lang = nativeLanguage
+      const studentVoice = studentVoices.length ? studentVoices[(line.seat ?? 0) % studentVoices.length] : undefined
       const speaker = line.student ? studentVoice ?? voice : voice
       if (speaker) utterance.voice = speaker
       if (line.student && !studentVoice) utterance.pitch = 1.12
