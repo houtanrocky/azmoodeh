@@ -1,12 +1,40 @@
 import ReactMarkdown from 'react-markdown'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
-import type { Root } from 'mdast'
+import type { Root, RootContent } from 'mdast'
 import type { Plugin } from 'unified'
 
 const normalizeWrappedMath: Plugin<[], Root> = function () {
   return (tree, file) => {
     let source = String(file)
+    const literalRanges: { start: number; end: number }[] = []
+
+    function collectLiteralRanges(node: Root | RootContent) {
+      if (['code', 'inlineCode', 'math', 'inlineMath', 'html', 'definition', 'link', 'image'].includes(node.type)) {
+        const start = node.position?.start.offset
+        const end = node.position?.end.offset
+        if (start !== undefined && end !== undefined) literalRanges.push({ start, end })
+      } else if ('children' in node) {
+        node.children.forEach(collectLiteralRanges)
+      }
+    }
+
+    collectLiteralRanges(tree)
+    // Markdown treats backslash parentheses as punctuation escapes. Convert math before rendering.
+    const normalized = source.replace(/(?<!\\)((?:\\\\)*)\\\(([^\r\n]*?)(?<!\\)\\\)/g,
+      (match: string, escapes: string, formula: string, offset: number) => {
+        const start = offset + escapes.length
+        const end = offset + match.length
+        if (!formula.trim() || literalRanges.some(range => start < range.end && end > range.start)) return match
+        const longestDollarRun = Math.max(0, ...(formula.match(/\$+/g) ?? []).map(run => run.length))
+        const delimiter = '$'.repeat(longestDollarRun + 1)
+        return `${escapes}${delimiter} ${formula.trim()} ${delimiter}`
+      })
+    if (normalized !== source) {
+      source = normalized
+      tree = this.parse(source) as Root
+    }
+
     let repaired: boolean
 
     do {
