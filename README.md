@@ -11,6 +11,10 @@ npm run dev
 
 Create a production build with `npm run build`.
 
+## Back up your workspace
+
+Open **Workspace backup** from Study or Exams to download your exam attempts, lectures, drafts, and any saved review dates. In another browser profile, open the same screen and choose **Restore backup**. You can then resume a lecture from the saved page and turn. Restoring adds missing items and keeps progress already on that device. Older exam-only backups also work.
+
 ## Natural lecture voices
 
 Stillroom can use Azure Speech for Jenny and Brian in English (`en-US`) and Dilara and Farid in Farsi (`fa-IR`). Create an Azure Speech resource and add its key and region to an ignored `.env.local` file in the repository root. [Azure Speech setup](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/get-started-text-to-speech)

@@ -3,7 +3,9 @@ export const lectureMode = 'smart-teacher-lecturing'
 export type TeacherLine = { text: string; speech?: string }
 export type Classmate = { id: string; name: string; personality: string; stance?: string }
 export type ClassroomContribution = { speaker: string; lines: TeacherLine[]; stance?: string }
-type TeacherChoice = TeacherLine & { feedback: TeacherLine[]; reactions?: ClassroomContribution[] }
+export type AnswerOption = TeacherLine & { feedback: TeacherLine[] }
+export type LectureFollowUp = { lines: TeacherLine[]; hints?: TeacherLine[]; options: AnswerOption[] }
+type TeacherChoice = AnswerOption & { reactions?: ClassroomContribution[]; followUp?: LectureFollowUp }
 export const thinkingTime = { quick: 15, medium: 30, hard: 60 }
 export type QuestionTiming = { difficulty: keyof typeof thinkingTime; seconds?: number; quips?: TeacherLine[] }
 type LectureQuestion = { lines: TeacherLine[]; timing?: QuestionTiming }
@@ -11,7 +13,7 @@ export type LectureBeat =
   | { kind: 'teach'; lines: TeacherLine[] }
   | { kind: 'student'; name: string; lines: TeacherLine[]; reply: TeacherLine[] }
   | { kind: 'discussion'; contributions: ClassroomContribution[] }
-  | (LectureQuestion & { kind: 'choice'; options: TeacherChoice[] })
+  | (LectureQuestion & { kind: 'choice'; options: TeacherChoice[]; masteryAnswer?: number })
   | (LectureQuestion & { kind: 'reflect'; reveal: TeacherLine[] })
 
 export type Lecture = {
@@ -95,6 +97,26 @@ function contributions(value: unknown, path: string, classmateIds: Set<string>):
   })
 }
 
+function answerOptions(value: unknown, path: string, classmateIds?: Set<string>): TeacherChoice[] {
+  const options = items(value, `${path} options`, 2).map((entry, index) => {
+    const label = `${path}, option ${index + 1}`
+    const option = object(entry, label)
+    const answer: TeacherChoice = { ...teacherLine(option, label), feedback: lines(option.feedback, `${label} feedback`) }
+    if (classmateIds && option.reactions !== undefined) answer.reactions = contributions(option.reactions, `${label} reactions`, classmateIds)
+    if (classmateIds && option.followUp !== undefined) {
+      const followUp = object(option.followUp, `${label} follow-up`)
+      answer.followUp = {
+        lines: lines(followUp.lines, `${label} follow-up lines`),
+        options: answerOptions(followUp.options, `${label} follow-up`),
+        ...(followUp.hints === undefined ? {} : { hints: lines(followUp.hints, `${label} follow-up hints`) }),
+      }
+    }
+    return answer
+  })
+  if (new Set(options.map(option => option.text)).size !== options.length) throw new Error(`${path} needs distinct option texts.`)
+  return options
+}
+
 export function validateLecture(value: unknown): Lecture {
   const lecture = object(value, 'Lecture')
   if (lecture.mode !== lectureMode) throw new Error(`Lecture mode must be "${lectureMode}".`)
@@ -124,17 +146,16 @@ export function validateLecture(value: unknown): Lecture {
       }
       const timing = beat.timing === undefined ? undefined : questionTiming(beat.timing, `${label} timing`)
       if (beat.kind === 'reflect') return { kind: 'reflect', lines: opening, timing, reveal: lines(beat.reveal, `${label} reveal`) }
-      const options = items(beat.options, `${label} options`, 2).map((entry, index) => {
-        const optionLabel = `${label}, option ${index + 1}`
-        const option = object(entry, optionLabel)
-        return {
-          ...teacherLine(option, optionLabel),
-          feedback: lines(option.feedback, `${optionLabel} feedback`),
-          ...(option.reactions === undefined ? {} : { reactions: contributions(option.reactions, `${optionLabel} reactions`, classmateIds) }),
-        }
-      })
-      if (new Set(options.map(option => option.text)).size !== options.length) throw new Error(`${label} needs distinct option texts.`)
-      return { kind: 'choice', lines: opening, timing, options }
+      const options = answerOptions(beat.options, label, classmateIds)
+      const masteryAnswer = beat.masteryAnswer
+      if (masteryAnswer === undefined) return { kind: 'choice', lines: opening, timing, options }
+      if (typeof masteryAnswer !== 'number' || !Number.isInteger(masteryAnswer) || masteryAnswer < 1 || masteryAnswer > options.length) {
+        throw new Error(`${label} masteryAnswer must be an option number from 1 to ${options.length}.`)
+      }
+      if (timing || options.some(option => option.followUp || option.reactions)) {
+        throw new Error(`${label} is an independent mastery check. Remove timing, reactions, and follow-ups from this turn.`)
+      }
+      return { kind: 'choice', lines: opening, options, masteryAnswer }
     })
     return { title: requiredText(page.title, `${path} title`), beats }
   })
@@ -152,6 +173,8 @@ Teach as a warm, rigorous professor who thinks aloud and listens through the lea
 
 Vary the rhythm and reasoning across pages. Use some of these moves where they fit: prediction before a calculation, agreement with a compelling claim, a hidden assumption, a counterexample, a tempting repair, an engineering judgment, or reconstructing an argument from memory. Sometimes the persuasive claim must be true. Sometimes the natural objection must fail. Avoid a fixed pattern of true and false claims, fixed positions for defensible choices, and phrases that give away the twist. Provide plausible options and make the crucial distinction depend on the subject. Never leave a misleading claim unresolved. Use the learner's selection to diagnose the specific inference, explain why it works or fails, and repair it respectfully. Each choice's feedback must stand on its own since only the selected branch is displayed. Any common next turn must make sense after all branches. Reflections allow private written work and reveal a model reasoning path without claiming to grade the draft.
 
+Give at least one classroom question different follow-ups for two different answers. Write the answer options as distinct lines of reasoning so the chosen branch has something specific to respond to. A mistaken approach can lead to a counterexample and a revised claim. A sound approach can lead to a harder case. Keep the follow-up solution in its own option feedback. Add optional, progressively revealing hints that help the learner take the next step. Finish with at least one independent mastery check in a fresh context. If there is more than one page, put the check on its own final page. It must be answerable on the first attempt without hints, classmates, or a timer. Explain the correct principle in every feedback branch and use exactly one correct option.
+
 Include occasional concrete engineering examples or related facts when they explain the concept. Name the system, the mechanism, and the implication. Use a transparent hypothetical when details or numbers would otherwise be invented. Include at least one transfer challenge near the end that applies the principle in a new situation. Keep the teacher's voice conversational, varied, and precise. Use an original teaching persona.
 
 Write a class of twelve fictional classmates with distinct names and durable personalities. Use the same cast across pages. Stillroom places their names in a fixed seating chart in roster order. Express each personality through the classmate's reasoning and phrasing. Some classmates should answer peers directly, disagree over assumptions, compare a calculation with intuition, or revise a position when they see evidence. Use short exchanges with a few speakers at a time. Let quieter classmates speak when their perspective matters. Rotate participation over the lesson and let every classmate contribute. After some learner choices, add branch-specific classmate reactions that relate to the selected reasoning. Have classmates acknowledge useful reasoning even on a mistaken choice. Use the lesson language for dialogue and names.
@@ -165,6 +188,8 @@ Return exactly one JSON object, with no fences, prose, or extra keys. Root field
 {"kind":"reflect","lines":[{"text":"A question the learner should think through."}],"reveal":[{"text":"A short model reasoning path."}]}
 
 Each discussion contribution's speaker must be a classmate id or "teacher". A choice option may add a nonempty "reactions" array in the same shape as discussion contributions. Stillroom shows only the reactions for the selected option. Only choice and reflect turns can add an optional "timing" object, for example {"difficulty":"hard","seconds":90,"quips":[{"text":"I think the chalkboard is still doing the arithmetic."},{"text":"Bring candy for the whole class because the chalkboard needs an incentive."}]}. Within timing, "difficulty" is required, "seconds" is an optional integer from 1 to 600, and "quips" is an optional nonempty array of line objects. Stillroom uses the question's difficulty when seconds is omitted.
+
+An ordinary choice option can add "followUp" with "lines", at least two "options" (each with text, optional speech, and feedback), and optional nonempty "hints" as line objects. Follow-up options have no nested follow-ups or reactions. Stillroom waits for the learner to answer the selected follow-up before moving on. A mastery check is a "choice" turn with "masteryAnswer" set to the one-based number of the correct option. It has no timing, peer reactions, or follow-ups.
 
 Every lines, reply, feedback, and reveal array must be nonempty. Every choice has at least two distinct options. Each line is one short sentence or equation so its highlight follows the narration. Use Markdown and $...$ or $$...$$ for LaTeX in "text" with backslashes escaped for JSON. Give a line or option an optional "speech" string when spoken wording should differ from the display, especially for equations, abbreviations, or units. Make "speech" plain language with no Markdown or LaTeX. Keep option text concise.
 

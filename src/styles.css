@@ -218,21 +218,21 @@
 .home-session p, .home-options p, .attempt-meta { margin: 5px 0 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .home-session button:disabled { opacity: .55; cursor: not-allowed; }
 .home-new-exam { margin-top: 30px; }
-.home-new-actions, .library-tools, .library-backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-new-actions, .library-tools, .workspace-backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .home-new-actions { margin-top: 12px; }
 .sample-link { min-height: 42px; padding-inline: 8px; }
 .home-options { margin-top: 16px; }
-.home-options summary, .library-backup summary { width: fit-content; padding: 8px 0; cursor: pointer; font-size: 13px; }
+.home-options summary { width: fit-content; padding: 8px 0; cursor: pointer; font-size: 13px; }
 .home-options .choice-switch { margin-top: 4px; }
 
 .choice-switch { display: flex; flex-wrap: wrap; gap: 4px; }
 .choice-switch button { min-height: 36px; padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; font-size: 13px; }
 .choice-switch button:is([aria-pressed='true'], [aria-selected='true']) { border-color: var(--line); background: var(--moss-pale); font-weight: 600; }
 .library-filters { margin-top: 20px; }
-.library-backup { margin: 0 0 0 4px; }
-.library-backup[open] { flex-basis: 100%; margin-left: 0; }
-.library-backup-actions .backup-input { margin: 0; max-width: 100%; }
-.library-backup-actions input { max-width: 100%; }
+.workspace-backup-link { margin-top: 20px; }
+.workspace-backup > p { max-width: 56ch; line-height: 1.6; }
+.workspace-backup-actions .backup-input { margin: 0; max-width: 100%; }
+.workspace-backup-actions input { max-width: 100%; }
 .exam-library article > .secondary-button { margin-top: 12px; }
 .exam-library h2 { overflow-wrap: anywhere; }
 .attempt-meta { color: var(--muted); }
@@ -563,6 +563,29 @@
 .lecture-feedback h2 {
   margin: 0 8px 4px;
   font-size: 12px;
+}
+
+.lecture-follow-up {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.lecture-follow-up > h2,
+.lecture-check-title {
+  margin: 0 8px 5px;
+  font-size: 13px;
+}
+
+.lecture-follow-up-hints {
+  margin: 10px 8px 0;
+}
+
+.lecture-follow-up-hints [role='region'] {
+  margin-bottom: 8px;
+  border-inline-start: 2px solid var(--gold);
 }
 
 .lecture-reflection {

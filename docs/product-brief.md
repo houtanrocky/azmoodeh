@@ -54,11 +54,15 @@ The English and Farsi samples and the lecture prompt use a recurring cast of twe
 
 Timed questions allow 15, 30, or 60 seconds of thinking by default for quick, medium, or hard questions. The learner can pause the timer. It waits while the prompt is read aloud. When time runs out, the teacher can make a brief, playful remark to the class and leave the learner free to keep working.
 
+An answer can lead to its own teacher follow-up. A classmate might demonstrate a counterexample and the teacher asks for a revised claim, or a sound answer might lead to a harder case. Optional hints appear one at a time, and the learner commits the follow-up before continuing. Follow-up answers count as participation. Independent mastery checks record first-attempt accuracy separately from Class respect.
+
 The lecture prompt builder accepts a topic or learning goal, learner level, language, page count, and optional source material. The prompt requests plausible claims, varied outcomes, choice-specific feedback, and concrete applications. The learner imports the JSON returned by their AI tool and takes the authored lesson in Stillroom.
 
 Lecture JSON uses `mode: "smart-teacher-lecturing"`, `title`, optional `language` (a BCP 47 language tag), and a nonempty `pages` array. Each page has a `title` and nonempty `beats` array. All beats have a `kind`. Teaching, student, choice, and reflection beats have a nonempty `lines` array of `{text, speech?}` entries. A `teach` beat presents its lines. A `student` beat adds a student `name` and the teacher's `reply`. A `choice` beat adds at least two distinct `{text, speech?, feedback}` options. A `reflect` beat adds a `reveal` array. The `reply`, `feedback`, and `reveal` fields contain one or more line entries. Choice and reflection turns can set an optional `timing` object with `difficulty` and optional `seconds` (1–600) and `quips` (a nonempty array of line objects). Write one sentence or equation per line for narration highlighting. Markdown and LaTeX render on screen. Provide plain spoken wording in `speech` for equations and difficult notation.
 
 Classroom lectures add a nonempty `classmates` array with `{id, name, personality}` objects. The IDs and names are unique and `teacher` is reserved. A `discussion` beat has `kind: "discussion"` and a nonempty `contributions` array in place of a top-level `lines` field. Each contribution has `speaker` (a classmate ID or `teacher`) and a nonempty `lines` array. Choice options can use the same contribution shape in an optional nonempty `reactions` array. Existing lectures can still include `stance` metadata and `student` beats.
+
+A choice option can add a `followUp` object with `lines`, at least two distinct `options` with feedback, and optional `hints` as line objects. A mastery check is a choice beat with `masteryAnswer` set to the one-based correct option number. It uses standalone feedback and has no timer, reactions, or follow-ups.
 
 Read aloud supports browser voices and optional Azure Speech neural voices in English and Farsi through the local server. It highlights each sentence while spoken and continues with newly revealed turns until the learner turns narration off. Click a sentence during narration to start there. Right-click selected transcript text to choose **Read aloud from here**. The arrow keys move by sentence, and **K** pauses or resumes playback. **Follow narration** controls automatic scrolling. See the [setup instructions](../README.md#natural-lecture-voices).
 
@@ -95,6 +99,6 @@ Each question offers an Explain more prompt tailored to its imported question JS
 ## Exams library
 
 Exams keeps each practice attempt in IndexedDB, including answers, proof grading, progress and attached explanations. Resume unfinished attempts or review a completed attempt and practice it again. The previous active session migrates on first load. History belongs to the current browser profile and can be lost if site data is cleared.
-Download a library backup from Exams and restore it in another profile. Restore adds missing attempts and keeps existing ones.
+Open Workspace backup from Study or Exams to download exam attempts, lectures with drafts and progress, and any saved review dates. Review dates are carried through backups when present. Restore accepts older exam-only backups and adds missing items while keeping current progress.
 
 Topic statistics groups saved questions by the reusable `topic` label requested in every authoring prompt. Older imports without a topic use their exam subject when available. The page counts each attempt separately and shows correct, needs review, ungraded, unanswered, and hint usage. Accuracy uses graded answers. Learners can open Practice from mistakes from a topic or from their results.

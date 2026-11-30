@@ -51,17 +51,34 @@ export const demoLecture: Lecture = {
           { text: 'Would you sign off on that prediction for every starting state?' },
         ], options: [
           { text: 'Yes. Both modes have the same decay factor.', feedback: [
-            { text: 'The equal decay factors are real, but the conclusion quietly assumes two independent eigenvectors.' },
-            { text: 'Start at the second basis vector: after one update the first variable is one, even though it started at zero.' },
+            { text: 'The eigenvalues are equal. Let’s test the claim about the first coordinate with Arman’s starting state.' },
           ], reactions: [{ speaker: 'sara', stance: 'Convinced by a one-step calculation', lines: [
-            { text: 'I was tempted too. Writing out just the first row was enough to catch it.' },
-          ] }] },
+            { text: 'I put in zero and one. The first coordinate went from zero to one, so the original claim fails on that input.' },
+          ] }], followUp: {
+            lines: [{ text: 'Sara found a counterexample. Can you revise the claim and say exactly when the first coordinate halves in one step?' }],
+            hints: [
+              { text: 'Write the first coordinate after one step as half the old first coordinate plus the old second coordinate.' },
+              { text: 'For the result to be exactly half, the extra term must vanish.' },
+            ],
+            options: [
+              { text: 'It halves exactly when the second coordinate starts at zero.', feedback: [{ text: 'Right. Then the coupling term vanishes. Equal eigenvalues alone impose no such restriction on the starting state.' }] },
+              { text: 'It halves exactly when the first coordinate starts at zero.', feedback: [{ text: 'Zeroing the first coordinate still leaves the second coordinate as an input. The second coordinate has to be zero for the result to be exactly half the first.' }] },
+              { text: 'It still halves for every input because both eigenvalues are one half.', feedback: [{ text: 'Sara’s calculation rules that out. The first row shows that the second coordinate must start at zero.' }] },
+            ],
+          } },
           { text: 'No. The second variable can feed into the first.', feedback: [
             { text: 'Exactly. The first variable halves its old value and also receives the old value of the second.' },
             { text: 'Starting at the second basis vector makes the coupling visible in just one step.' },
           ], reactions: [{ speaker: 'sara', stance: 'Verified the coupling with numbers', lines: [
             { text: 'I checked your reasoning with zero and one, and the first coordinate really jumps to one.' },
-          ] }] },
+          ] }], followUp: {
+            lines: [{ text: 'Suppose a second controller removes the off-diagonal coupling but keeps both diagonal entries at one half. What would a sensor on the first coordinate see after one step from the state zero, one?' }],
+            hints: [{ text: 'The uncoupled controller updates each coordinate using only its own old value.' }],
+            options: [
+              { text: 'The original sensor reads 1, and the uncoupled sensor reads 0.', feedback: [{ text: 'Yes. The eigenvalues agree, yet the measured first coordinate differs because only the original controller couples the states.' }] },
+              { text: 'Both sensors read 1 because the controllers have the same eigenvalues.', feedback: [{ text: 'The original reads one because of the off-diagonal term. With that term removed, the uncoupled first coordinate stays at zero.' }] },
+            ],
+          } },
         ] },
         { kind: 'teach', lines: [
           { text: 'In a coupled controller, this is why a list of stable poles alone can miss a large transient in a particular output.' },
@@ -135,6 +152,20 @@ export const demoLecture: Lecture = {
         ] },
       ],
     },
+    {
+      title: 'Test a three-axis controller',
+      beats: [
+        { kind: 'choice', masteryAnswer: 2, lines: [
+          { text: 'A linear controller has three input dimensions.' },
+          { text: 'A technician finds that it halves three test inputs, but the second input is a multiple of the first.' },
+          { text: 'Is that enough to certify that it halves every input?' },
+        ], options: [
+          { text: 'Yes. Three successful tests suffice in three dimensions.', feedback: [{ text: 'The tests span at most two dimensions because two inputs are dependent. The controller could act differently in an untested direction.' }] },
+          { text: 'No. Those tests certify halving only on the span of the tested inputs.', feedback: [{ text: 'Correct. Linearity extends the result to the tested span, and these three inputs do not span all three dimensions.' }] },
+          { text: 'No. The result can only be certified for those three exact test inputs.', feedback: [{ text: 'Linearity also certifies halving for every combination of the tested inputs. What is missing is a test in a direction outside their span.' }] },
+        ] },
+      ],
+    },
   ],
 }
 
@@ -171,13 +202,27 @@ export const demoLectureFarsi: Lecture = {
           { text: 'بعد از یک گام، متغیر اول به یک می‌رسد؛ پس نصف نشده است.' },
         ], reactions: [{ speaker: 'sara', stance: 'مثال یک‌گامی قانعش کرد', lines: [
           { text: 'من هم اول همین حدس را زدم، ولی با نوشتن سطر اول دیدم جمله‌ای را جا انداخته بودم.' },
-        ] }] },
+        ] }], followUp: {
+          lines: [{ text: 'مثال نقض را دیدیم. حالا بگو مؤلفهٔ اول دقیقاً چه زمانی در یک گام نصف می‌شود؟' }],
+          hints: [{ text: 'مقدار جدید مؤلفهٔ اول برابر است با نصف مقدار قبلی خودش به‌علاوهٔ مقدار قبلی مؤلفهٔ دوم.' }],
+          options: [
+            { text: 'وقتی مقدار اولیهٔ مؤلفهٔ دوم صفر باشد.', feedback: [{ text: 'درست است. آن‌وقت جملهٔ اضافه صفر می‌شود و فقط نصف مقدار قبلی مؤلفهٔ اول می‌ماند.' }] },
+            { text: 'وقتی مقدار اولیهٔ مؤلفهٔ اول صفر باشد.', feedback: [{ text: 'صفر بودن مؤلفهٔ اول اثر مؤلفهٔ دوم را حذف نمی‌کند. برای نصف شدن دقیق، مؤلفهٔ دوم باید صفر باشد.' }] },
+          ],
+        } },
         { text: 'نه، چون متغیر دوم می‌تواند مقدار متغیر اول را تغییر بدهد.', feedback: [
           { text: 'دقیقاً؛ متغیر اول نصف مقدار قبلی خودش را نگه می‌دارد و مقدار قبلی متغیر دوم را هم دریافت می‌کند.' },
           { text: 'اگر از حالت صفر و یک شروع کنیم، متغیر اول در همان گام اول به یک می‌رسد.' },
         ], reactions: [{ speaker: 'sara', stance: 'اثر متغیر دوم را با عدد بررسی کرد', lines: [
           { text: 'با صفر و یک حساب کردم و همان‌طور که گفتی، مؤلفهٔ اول واقعاً به یک رسید.' },
-        ] }] },
+        ] }], followUp: {
+          lines: [{ text: 'اگر اتصال متغیر دوم به اول را حذف کنیم ولی ضریب‌های روی قطر را نگه داریم، با همان حالت اولیهٔ صفر و یک، حسگر مؤلفهٔ اول چه عددی نشان می‌دهد؟' }],
+          hints: [{ text: 'بعد از حذف اتصال، حسگر فقط اثر مقدار قبلی مؤلفهٔ اول را می‌بیند.' }],
+          options: [
+            { text: 'یک، چون مقدارهای ویژه عوض نشده‌اند.', feedback: [{ text: 'مقدارهای ویژه همان‌اند، اما جمله‌ای که از متغیر دوم می‌آمد حذف شده و مؤلفهٔ اول صفر می‌ماند.' }] },
+            { text: 'صفر، چون دیگر ورودی از مؤلفهٔ دوم نمی‌گیرد.', feedback: [{ text: 'درست است. با همان مقدارهای ویژه، خروجی یک‌گامی می‌تواند عوض شود.' }] },
+          ],
+        } },
       ] },
       { kind: 'teach', lines: [
         { text: 'در طراحی کنترل‌کننده، قطب‌های پایدار خبر از کاهش نهایی می‌دهند؛ با این حال، یک خروجی ممکن است پیش از کاهش، موقتاً بزرگ‌تر شود.' },
@@ -226,6 +271,18 @@ export const demoLectureFarsi: Lecture = {
       ], reveal: [
         { text: 'به‌روزرسانی باید روی فضای حالت دوبعدی خطی باشد.' },
         { text: 'آن دو ورودی یک پایه می‌سازند، پس نتیجه به هر ترکیب خطی آن‌ها تعمیم پیدا می‌کند.' },
+      ] },
+    ],
+  }, {
+    title: 'آزمون یک کنترل‌کنندهٔ سه‌بعدی',
+    beats: [
+      { kind: 'choice', masteryAnswer: 2, lines: [
+        { text: 'یک کنترل‌کنندهٔ خطی سه‌بعدی سه ورودی آزمایشی را نصف می‌کند، اما ورودی دوم مضربی از ورودی اول است.' },
+        { text: 'آیا این آزمایش‌ها کافی هستند تا نصف شدن هر ورودی را تضمین کنیم؟' },
+      ], options: [
+        { text: 'بله، چون در فضای سه‌بعدی سه آزمایش موفق داریم.', feedback: [{ text: 'دو ورودی وابسته‌اند، پس سه آزمایش تمام جهت‌های فضای سه‌بعدی را پوشش نمی‌دهند.' }] },
+        { text: 'نه، نتیجه فقط برای ترکیب‌های خطی ورودی‌های آزمایش‌شده تضمین شده است.', feedback: [{ text: 'درست است. خطی بودن نتیجه را به فضای ساخته‌شده از ورودی‌های آزمایش‌شده تعمیم می‌دهد و آن‌ها اینجا پایه نیستند.' }] },
+        { text: 'نه، نتیجه فقط برای همان سه ورودی مشخص معتبر است.', feedback: [{ text: 'خطی بودن نتیجه را برای همهٔ ترکیب‌های خطی آن سه ورودی هم تضمین می‌کند، اما جهت‌های بیرون از آن فضا آزمایش نشده‌اند.' }] },
       ] },
     ],
   }],

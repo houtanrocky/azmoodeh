@@ -1,32 +1,141 @@
 import type { RunData } from './App'
+import { readAttempt, readLectureSession, type LectureSession, type ReviewDate, type Workspace } from './workspace'
 
 let connection: Promise<IDBDatabase> | undefined
+const stores = ['attempts', 'lectures', 'reviewDates']
+const legacyAttemptKey = 'stillroom.active-run.v1'
+const legacyLecturePrefix = 'stillroom.lecture.v1.'
 
 function database() {
   if (!connection) connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('stillroom-library', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('attempts', { keyPath: 'id' })
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    const request = indexedDB.open('stillroom-library', 2)
+    let blocked = false
+    request.onupgradeneeded = () => {
+      for (const name of stores) {
+        if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name, { keyPath: 'id' })
+      }
+    }
+    request.onblocked = () => {
+      blocked = true
+      connection = undefined
+      reject(new Error('Close any other Stillroom tabs and reload to upgrade the workspace.'))
+    }
+    request.onsuccess = () => {
+      const db = request.result
+      if (blocked) { db.close(); return }
+      db.onversionchange = () => {
+        db.close()
+        connection = undefined
+      }
+      resolve(db)
+    }
+    request.onerror = () => {
+      if (!blocked) connection = undefined
+      reject(request.error)
+    }
   })
   return connection
 }
 
-export async function saveAttempt(attempt: RunData) {
-  const db = await database()
+function committed(tx: IDBTransaction) {
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('attempts', 'readwrite')
     tx.oncomplete = () => resolve()
-    tx.onabort = () => reject(tx.error)
-    tx.objectStore('attempts').put(attempt)
+    tx.onabort = () => reject(tx.error ?? new Error('The workspace transaction could not finish.'))
   })
 }
 
-export async function listAttempts(): Promise<RunData[]> {
-  const db = await database()
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('attempts').objectStore('attempts').getAll()
-    request.onsuccess = () => resolve((request.result as RunData[]).sort((a, b) => b.updated - a.updated))
+function readResult<T>(request: IDBRequest<T>) {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
+}
+
+async function save(store: string, value: RunData | LectureSession) {
+  const db = await database()
+  const tx = db.transaction(store, 'readwrite')
+  tx.objectStore(store).put(value)
+  await committed(tx)
+}
+
+export const saveAttempt = (attempt: RunData) => save('attempts', attempt)
+export const saveLectureSession = (session: LectureSession) => save('lectures', session)
+
+export async function readWorkspace(): Promise<Workspace> {
+  const db = await database()
+  const tx = db.transaction(stores)
+  const [attempts, lectures, reviewDates] = await Promise.all([
+    readResult<RunData[]>(tx.objectStore('attempts').getAll()),
+    readResult<LectureSession[]>(tx.objectStore('lectures').getAll()),
+    readResult<ReviewDate[]>(tx.objectStore('reviewDates').getAll()),
+    committed(tx),
+  ])
+  return {
+    attempts: attempts.sort((a, b) => b.updated - a.updated),
+    lectures: lectures.sort((a, b) => b.updated - a.updated),
+    reviewDates,
+  }
+}
+
+export async function mergeWorkspace(workspace: Workspace) {
+  const db = await database()
+  const tx = db.transaction(stores, 'readwrite')
+  const added = { exams: 0, lectures: 0, reviewDates: 0 }
+  function addMissing(storeName: string, records: { id: string }[], bucket: keyof typeof added) {
+    if (!records.length) return
+    const store = tx.objectStore(storeName)
+    const request = store.getAllKeys()
+    request.onsuccess = () => {
+      const existing = new Set(request.result)
+      for (const record of records) {
+        if (existing.has(record.id)) continue
+        store.add(record)
+        existing.add(record.id)
+        added[bucket]++
+      }
+    }
+  }
+  addMissing('attempts', workspace.attempts, 'exams')
+  addMissing('lectures', workspace.lectures, 'lectures')
+  addMissing('reviewDates', workspace.reviewDates, 'reviewDates')
+  await committed(tx)
+  return added
+}
+
+export async function loadWorkspace() {
+  const legacy: Workspace = { attempts: [], lectures: [], reviewDates: [] }
+  const candidates: { key: string; raw: string; item: RunData | LectureSession }[] = []
+  try {
+    const storage = window.localStorage
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index)
+      if (!key || (key !== legacyAttemptKey && !key.startsWith(legacyLecturePrefix))) continue
+      const raw = storage.getItem(key)
+      if (!raw) continue
+      try {
+        const saved = JSON.parse(raw)
+        const item = key === legacyAttemptKey
+          ? readAttempt({ ...saved, id: 'legacy-active', updated: saved?.updated ?? Date.now() }, 'Previous exam')
+          : readLectureSession(saved, 'Previous lecture')
+        if ('exam' in item) legacy.attempts.push(item)
+        else legacy.lectures.push(item)
+        candidates.push({ key, raw, item })
+      } catch { /* Leave unreadable legacy data in place. */ }
+    }
+  } catch { /* IndexedDB can still be available. */ }
+
+  if (candidates.length) await mergeWorkspace(legacy)
+  const workspace = await readWorkspace()
+  if (candidates.length) {
+    try {
+      for (const { key, raw, item } of candidates) {
+        const records = 'exam' in item ? workspace.attempts : workspace.lectures
+        const stored = records.find(record => record.id === item.id)
+        if (stored && JSON.stringify(stored) === JSON.stringify(item) && localStorage.getItem(key) === raw) {
+          localStorage.removeItem(key)
+        }
+      }
+    } catch { /* A later load can retry cleanup. */ }
+  }
+  return workspace
 }

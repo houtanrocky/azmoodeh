@@ -1,23 +1,24 @@
-import { listAttempts, saveAttempt } from './library'
+import { loadWorkspace, saveAttempt, saveLectureSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { demoExam, parseExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
+import { demoExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
 import { lectureMode, type Lecture } from './lecture'
 import { demoLecture, demoLectureFarsi } from './lectureDemo'
-import LectureRoom, { loadLectureSessions, newLectureSession, saveLectureSession, type LectureSession } from './LectureRoom'
+import LectureRoom, { newLectureSession } from './LectureRoom'
 import LectureSetup from './LectureSetup'
 import MathToolbox from './MathToolbox'
 import { relatednessLevels, studyInstructions, studyPurposes, type Relatedness, type StudyPurpose } from './studyPurpose'
 import { buildReview, mistakeSource, questionHistory, reviewLimit, topicStatistics, type ReviewHistory } from './questionHistory'
 import TopicStatistics from './TopicStatistics'
+import WorkspaceBackup from './WorkspaceBackup'
+import type { LectureSession } from './workspace'
 
-type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture'
+type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup'
 export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory }
 type PromptSpec = { subject: string; goal: string; level: string; mode: Exam['mode']; style: string; hideOptionsUntilWork: boolean; includeReferences: boolean; includeStudyGuide: boolean; questionCounts: Record<QuestionType, number>; choicesPerQuestion: number }
 const defaultPrompt: PromptSpec = { subject: 'Advanced linear algebra', goal: 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.', level: 'Advanced graduate', mode: 'washback', style: 'Difficult but fair. Favor proof insight, counterexamples, subtle assumptions, and calculations that reveal conceptual gaps.', hideOptionsUntilWork: false, includeReferences: false, includeStudyGuide: false, questionCounts: { 'multiple-choice': 0, 'short-answer': 6, 'free-response': 0, proof: 4 }, choicesPerQuestion: 4 }
 const questionType = (q: Question): QuestionType => q.type ?? (q.choices.length ? 'multiple-choice' : 'short-answer')
-const SAVE_KEY = 'stillroom.active-run.v1'
 const fmtTime = (n: number) => `${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 const RichText = lazy(() => import('./RichText'))
 function Content({ text, className = '' }: { text: string; className?: string }) {
@@ -140,6 +141,7 @@ export default function App() {
     try { return localStorage.getItem('stillroom.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
   })
   const [screen, setScreen] = useState<Screen>('welcome')
+  const [backupFrom, setBackupFrom] = useState<'welcome' | 'library'>('welcome')
   const [lectureSessions, setLectureSessions] = useState<LectureSession[]>([])
   const [lectureSession, setLectureSession] = useState<LectureSession | null>(null)
   const [lectureStorageError, setLectureStorageError] = useState('')
@@ -271,26 +273,19 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
   useEffect(() => {
-    try { setLectureSessions(loadLectureSessions()) }
-    catch { setLectureStorageError('Lecture storage is unavailable in this browser.') }
-  }, [])
-  useEffect(() => {
     let mounted = true
-    async function load() {
-      const raw = localStorage.getItem(SAVE_KEY)
-      if (raw) {
-        const saved = JSON.parse(raw)
-        await saveAttempt({ answers: {}, responses: {}, selfGrades: {}, work: {}, revealedChoices: [], explanations: {}, studyGuideOpen: false, ...saved, id: 'legacy-active', updated: Date.now() })
-        localStorage.removeItem(SAVE_KEY)
-      }
-      const attempts = await listAttempts()
+    loadWorkspace().then(({ attempts, lectures }) => {
       if (!mounted) return
       setLibrary(attempts)
+      setLectureSessions(lectures)
       const latest = attempts.find(item => !item.completed)
       if (latest) { setRun(latest); setMode(latest.mode) }
       setReady(true)
-    }
-    load().catch(() => { if (mounted) setStorageError('Could not open the exam library. Check browser storage permissions and reload.') })
+    }).catch(error => {
+      if (mounted) setStorageError(error instanceof Error && error.message.startsWith('Close any other Stillroom tabs')
+        ? error.message
+        : 'Could not open the workspace. Check browser storage permissions and reload.')
+    })
     return () => { mounted = false }
   }, [])
   useEffect(() => {
@@ -331,14 +326,18 @@ export default function App() {
     setConfirmFinish(false)
   }
   const openImport = () => { setJsonText(''); setError(''); setJsonOpen(true) }
+  const openBackup = (from: 'welcome' | 'library') => {
+    setBackupFrom(from)
+    setScreen('backup')
+    window.scrollTo(0, 0)
+  }
   const updateLecture = (session: LectureSession) => {
     const updated = { ...session, updated: Date.now() }
     setLectureSession(updated)
     setLectureSessions(sessions => [updated, ...sessions.filter(item => item.id !== updated.id)])
-    try {
-      saveLectureSession(updated)
-      setLectureStorageError('')
-    } catch { setLectureStorageError('Lecture progress could not be saved on this device.') }
+    saveLectureSession(updated)
+      .then(() => setLectureStorageError(''))
+      .catch(() => setLectureStorageError('Lecture progress could not be saved on this device.'))
   }
   const openLectures = () => {
     setScreen('lectures')
@@ -359,6 +358,7 @@ export default function App() {
     setUpdateError('')
     try {
       if (run && (screen === 'run' || screen === 'results')) await saveAttempt({ ...run, updated: Date.now() })
+      if (lectureSession && screen === 'lecture') await saveLectureSession(lectureSession)
       await updateServiceWorker()
     } catch {
       setUpdating(false)
@@ -480,6 +480,17 @@ export default function App() {
       <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
     </div>}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
+    {screen === 'backup' && <WorkspaceBackup
+      ready={ready}
+      backLabel={backupFrom === 'library' ? 'Exams' : 'Study'}
+      onBack={() => setScreen(backupFrom)}
+      onRestored={({ attempts, lectures }) => {
+        setLibrary(attempts)
+        setLectureSessions(lectures)
+        setStorageError('')
+        setLectureStorageError('')
+      }}
+    />}
     {screen === 'lectures' && <LectureSetup
       sessions={lectureSessions}
       onResume={resumeLecture}
@@ -495,41 +506,8 @@ export default function App() {
       <div className="library-tools">
       <button className="primary-button" disabled={!ready} onClick={openImport}>Import JSON</button>
       <button className="secondary-button" onClick={() => setScreen('statistics')}>Topic statistics</button>
-      <details className="library-backup"><summary>Backup</summary>
-      <div className="library-backup-actions">
-      <button className="secondary-button" disabled={!library.length} onClick={() => {
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ format: 'stillroom-library-v1', attempts: library })], { type: 'application/json' }))
-        const link = document.createElement('a')
-        link.href = url
-        link.download = 'stillroom-library.json'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }}>Download backup</button>
-      <label className="backup-input">Restore backup <input type="file" accept=".json" disabled={!ready} onChange={async event => {
-        const file = event.target.files?.[0]
-        event.target.value = ''
-        if (!file) return
-        try {
-          const backup = JSON.parse(await file.text())
-          if (backup.format !== 'stillroom-library-v1' || !Array.isArray(backup.attempts)) throw Error()
-          const attempts = backup.attempts.map((item: RunData) => {
-            const exam = parseExam(JSON.stringify(item.exam))
-            const maps = [item.answers, item.responses, item.explanations, item.selfGrades, item.hints, item.work]
-            if (!maps.every(map => map && typeof map === 'object' && !Array.isArray(map)) ||
-                !Array.isArray(item.committed) || !Array.isArray(item.revealedChoices) ||
-                !Number.isInteger(item.index) || !exam.questions[item.index] || typeof item.id !== 'string' ||
-                !Number.isFinite(item.updated) || !Number.isFinite(item.seconds)) throw Error()
-            return { ...item, exam }
-          })
-          const existing = new Set((await listAttempts()).map(item => item.id))
-          for (const attempt of attempts) {
-            if (!existing.has(attempt.id)) await saveAttempt(attempt)
-          }
-          setLibrary(await listAttempts())
-          setStorageError('')
-        } catch { setStorageError('Could not restore this backup. Choose a Stillroom library backup and check available storage.') }
-      }} /></label>
-      </div></details></div>
+      <button className="secondary-button" onClick={() => openBackup('library')}>Workspace backup</button>
+      </div>
       {library.length > 0 && <div className="choice-switch library-filters" role="group" aria-label="Filter exams">
         <button aria-pressed={examFilter === 'all'} onClick={() => setExamFilter('all')}>All</button>
         <button aria-pressed={examFilter === 'in-progress'} onClick={() => setExamFilter('in-progress')}>In progress</button>
@@ -589,6 +567,7 @@ export default function App() {
           {pendingExam && <div className="home-new-actions"><button className="secondary-button" onClick={() => startWith(pendingExam.exam, mode)}>Start a fresh attempt</button></div>}
         </details>
       </section>
+      <button className="back-link workspace-backup-link" onClick={() => openBackup('welcome')}>Workspace backup</button>
     </main>}
 
     {screen === 'run' && run && current && <main className="run-page"><div className="run-heading"><button className="back-link" onClick={goHome}><ArrowLeft size={15} /> Leave session</button><div className="run-title-wrap"><span className="run-subject">{run.exam.subject || 'Independent study'} <span aria-hidden="true">|</span> {run.mode === 'washback' ? 'Washback' : 'Feedback'}</span><h1>{run.exam.title}</h1></div><div className="run-heading-right"><div className="score-chip"><span>POINTS</span><b>{score(run)}<i> / {maxScore}</i></b></div><button className={`focus-button ${focus ? 'selected' : ''}`} onClick={() => setFocus(f => !f)}><Focus size={15} /> {focus ? 'Exit focus' : 'Focus mode'}</button></div></div>

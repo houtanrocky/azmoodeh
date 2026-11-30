@@ -1,57 +1,24 @@
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, Volume2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
-import { thinkingTime, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type QuestionTiming, type TeacherLine } from './lecture'
+import { thinkingTime, type AnswerOption, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type LectureFollowUp, type QuestionTiming, type TeacherLine } from './lecture'
 import LectureReadMenu from './LectureReadMenu'
 import LectureSeating from './LectureSeating'
 import LectureThinking, { classQuips } from './LectureThinking'
 import { speechStartingAt, spokenText, useLectureNarration, type NarratedLine } from './useLectureNarration'
+import type { FollowUpProgress, LectureSession, PageProgress } from './workspace'
 
 const RichText = lazy(() => import('./RichText'))
-const storagePrefix = 'stillroom.lecture.v1.'
 const interactiveContent = 'a, button, input, select, textarea, [contenteditable]'
 
 type ReadMenu = { id: string; speech?: string; selection: string; x: number; y: number }
 
-type PageProgress = {
-  turn: number
-  replies: Record<number, string | number>
-  drafts: Record<number, string>
-  asides?: Record<number, TeacherLine | null>
-}
 type Seats = Map<string, { classmate: Classmate; number: number }>
-
-export type LectureSession = {
-  id: string
-  updated: number
-  lecture: Lecture
-  page: number
-  progress: PageProgress[]
-  completed?: boolean
-}
 
 export function newLectureSession(lecture: Lecture): LectureSession {
   return {
     id: crypto.randomUUID(), updated: Date.now(), lecture, page: 0,
     progress: lecture.pages.map(() => ({ turn: 0, replies: {}, drafts: {} })),
   }
-}
-
-export function loadLectureSessions() {
-  const sessions: LectureSession[] = []
-  for (let index = 0; index < localStorage.length; index++) {
-    const key = localStorage.key(index)
-    if (!key?.startsWith(storagePrefix)) continue
-    try {
-      const session: LectureSession = JSON.parse(localStorage.getItem(key) ?? '')
-      if (session?.lecture?.pages?.length && session.progress?.length === session.lecture.pages.length &&
-          Number.isInteger(session.page) && session.page >= 0 && session.page <= session.progress.length) sessions.push(session)
-    } catch { /* Other lessons can still be opened. */ }
-  }
-  return sessions.sort((a, b) => b.updated - a.updated)
-}
-
-export function saveLectureSession(session: LectureSession) {
-  localStorage.setItem(storagePrefix + session.id, JSON.stringify(session))
 }
 
 function numbered(lines: TeacherLine[], prefix: string): NarratedLine[] {
@@ -93,8 +60,25 @@ function reactions(beat: LectureBeat, reply: string | number | undefined) {
   return beat.kind === 'choice' && typeof reply === 'number' ? beat.options[reply]?.reactions ?? [] : []
 }
 
-function response(beat: LectureBeat, reply: string | number | undefined, turn: number, seats: Seats) {
-  return [...feedback(beat, reply, turn), ...dialogueLines(reactions(beat, reply), `reaction-${turn}`, seats)]
+function selectedFollowUp(beat: LectureBeat, reply: string | number | undefined) {
+  return beat.kind === 'choice' && typeof reply === 'number' ? beat.options[reply]?.followUp : undefined
+}
+
+function followUpFeedback(followUp: LectureFollowUp, reply: number | undefined, turn: number) {
+  return reply === undefined ? [] : numbered(followUp.options[reply]?.feedback ?? [], `follow-reply-${turn}`)
+}
+
+function response(beat: LectureBeat, reply: string | number | undefined, turn: number, seats: Seats, progress?: FollowUpProgress) {
+  const result = [...feedback(beat, reply, turn), ...dialogueLines(reactions(beat, reply), `reaction-${turn}`, seats)]
+  const followUp = selectedFollowUp(beat, reply)
+  if (!followUp) return result
+  return [
+    ...result,
+    ...numbered(followUp.lines, `follow-prompt-${turn}`),
+    ...numbered(followUp.hints?.slice(0, progress?.hintCount ?? 0) ?? [], `follow-hint-${turn}`),
+    ...numbered(followUp.options, `follow-options-${turn}`),
+    ...followUpFeedback(followUp, progress?.reply, turn),
+  ]
 }
 
 function asideLine(aside: TeacherLine, turn: number): NarratedLine {
@@ -104,14 +88,33 @@ function asideLine(aside: TeacherLine, turn: number): NarratedLine {
 function transcript(beats: LectureBeat[], progress: PageProgress, seats: Seats) {
   return beats.slice(0, progress.turn + 1).flatMap((beat, turn) => {
     const aside = progress.asides?.[turn]
-    return [...opening(beat, turn, seats), ...(aside ? [asideLine(aside, turn)] : []), ...response(beat, progress.replies[turn], turn, seats)]
+    return [
+      ...opening(beat, turn, seats),
+      ...(aside ? [asideLine(aside, turn)] : []),
+      ...response(beat, progress.replies[turn], turn, seats, progress.followUps?.[turn]),
+    ]
   })
 }
 
-function classRespect(progress: PageProgress[]) {
-  return progress.flatMap(page => Object.values(page.replies)).reduce<number>(
-    (total, reply) => total + (typeof reply === 'number' ? 1 : reply.trim() ? 2 : 0), 0,
-  )
+function lectureScores(lecture: Lecture, progress: PageProgress[]) {
+  const scores = { respect: 0, masteryTotal: 0, masteryAnswered: 0, masteryCorrect: 0 }
+  lecture.pages.forEach((page, index) => {
+    page.beats.forEach((beat, turn) => {
+      const reply = progress[index].replies[turn]
+      if (beat.kind === 'choice' && beat.masteryAnswer !== undefined) {
+        scores.masteryTotal++
+        if (typeof reply === 'number') {
+          scores.masteryAnswered++
+          if (reply + 1 === beat.masteryAnswer) scores.masteryCorrect++
+        }
+        return
+      }
+      if (typeof reply === 'number') scores.respect++
+      else if (reply?.trim()) scores.respect += 2
+      if (selectedFollowUp(beat, reply) && progress[index].followUps?.[turn]?.reply !== undefined) scores.respect++
+    })
+  })
+  return scores
 }
 
 export default function LectureRoom({ session, onChange, onLeave }: {
@@ -224,6 +227,24 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     if (readNewTurns) narration.read(response(current.beats[turn], reply, turn, seats))
   }
 
+  function showFollowUpHint(turn: number, followUp: LectureFollowUp) {
+    const progress = pageProgress.followUps?.[turn]
+    const hintCount = progress?.hintCount ?? 0
+    const hint = followUp.hints?.[hintCount]
+    if (!hint || progress?.reply !== undefined) return
+    updatePage({ followUps: { ...pageProgress.followUps, [turn]: { hintCount: hintCount + 1 } } })
+    if (hintCount + 1 === followUp.hints?.length) focusPart(`follow-hints-${turn}`)
+    if (readNewTurns) narration.read([{ ...hint, id: `follow-hint-${turn}-${hintCount}` }])
+  }
+
+  function answerFollowUp(turn: number, followUp: LectureFollowUp, reply: number) {
+    const progress = pageProgress.followUps?.[turn]
+    if (progress?.reply !== undefined) return
+    updatePage({ followUps: { ...pageProgress.followUps, [turn]: { hintCount: progress?.hintCount ?? 0, reply } } })
+    focusPart(`follow-feedback-${turn}`)
+    if (readNewTurns) narration.read(followUpFeedback(followUp, reply, turn))
+  }
+
   function finishThinking(turn: number, timing: QuestionTiming) {
     if (pageProgress.asides?.[turn] !== undefined || pageProgress.replies[turn] !== undefined) return
     const pool = timing.quips ?? classQuips(lecture.language)
@@ -252,6 +273,45 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     </div>
   }
 
+  function choices(options: AnswerOption[], reply: string | number | undefined, prefix: string, choose: (index: number) => void, label: string) {
+    return <div className="lecture-choices" role="group" aria-label={label}>
+      {options.map((option, index) => {
+        const id = `${prefix}-${index}`
+        return <div className="lecture-option" key={id} data-selected={reply === index} onClick={event => {
+          if (!readNewTurns && event.target instanceof Element && !event.target.closest(interactiveContent) &&
+              window.getSelection()?.isCollapsed !== false) choose(index)
+        }}>
+          {display({ ...option, id }, 'lecture-option-text')}
+          <button type="button" className="secondary-button" aria-labelledby={id} disabled={reply !== undefined}
+            aria-pressed={reply === index} onClick={() => choose(index)}>{reply === index ? 'Chosen' : 'Choose'}</button>
+        </div>
+      })}
+    </div>
+  }
+
+  function renderFollowUp(followUp: LectureFollowUp, turn: number) {
+    const progress = pageProgress.followUps?.[turn]
+    const hints = followUp.hints?.slice(0, progress?.hintCount ?? 0) ?? []
+    const feedback = followUpFeedback(followUp, progress?.reply, turn)
+    const canShowHint = progress?.reply === undefined && hints.length < (followUp.hints?.length ?? 0)
+    return <section className="lecture-follow-up" aria-label="Teacher follow-up">
+      <h2>Teacher follow-up</h2>
+      {numbered(followUp.lines, `follow-prompt-${turn}`).map(line => display(line))}
+      {(hints.length > 0 || canShowHint) && <div className="lecture-follow-up-hints">
+        {hints.length > 0 && <div id={`follow-hints-${turn}`} tabIndex={-1} aria-label="Revealed hints" role="region" aria-live={readNewTurns ? 'off' : 'polite'}>
+          {numbered(hints, `follow-hint-${turn}`).map(line => display(line))}
+        </div>}
+        {canShowHint &&
+          <button className="secondary-button" onClick={() => showFollowUpHint(turn, followUp)}>{hints.length ? 'Show another hint' : 'Show a hint'}</button>}
+      </div>}
+      {choices(followUp.options, progress?.reply, `follow-options-${turn}`, index => answerFollowUp(turn, followUp, index), 'Answer the follow-up')}
+      {feedback.length > 0 && <section className="lecture-feedback" id={`follow-feedback-${turn}`} aria-label="Follow-up feedback" tabIndex={-1}>
+        <h2>Follow-up feedback</h2>
+        {feedback.map(line => display(line))}
+      </section>}
+    </section>
+  }
+
   function dialogue(contributions: ClassroomContribution[], prefix: string) {
     return contributions.map((contribution, index) => {
       const id = `${prefix}-${index}`
@@ -264,9 +324,11 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   }
 
   const lastTurn = visible[visible.length - 1]
-  const canContinue = lastTurn && (
-    lastTurn.kind === 'teach' || lastTurn.kind === 'student' || lastTurn.kind === 'discussion' || pageProgress.replies[pageProgress.turn] !== undefined
-  )
+  const lastReply = pageProgress?.replies[pageProgress.turn]
+  const needsFollowUp = lastTurn && selectedFollowUp(lastTurn, lastReply) && pageProgress.followUps?.[pageProgress.turn]?.reply === undefined
+  const canContinue = lastTurn && !needsFollowUp &&
+    (lastTurn.kind === 'teach' || lastTurn.kind === 'student' || lastTurn.kind === 'discussion' || lastReply !== undefined)
+  const scores = lectureScores(lecture, progress)
   const activeLine = narration.paused ? undefined : readingQueue.find(line => line.id === narration.highlight)
   const speaking = activeLine?.student ? activeLine.classmateId : activeLine ? 'teacher' : undefined
 
@@ -278,9 +340,13 @@ export default function LectureRoom({ session, onChange, onLeave }: {
       <h1 id="lecture-heading" tabIndex={-1} lang={lecture.language} dir="auto">{current?.title ?? lecture.title}</h1>
       {current && <p className="lecture-title" lang={lecture.language} dir="auto">{lecture.title}</p>}
       <div className="lecture-respect">
-        <p role="status">Class respect <strong>{classRespect(progress)}</strong></p>
-        <small>+1 for a committed choice · +2 for written reasoning</small>
+        <p role="status">Class respect <strong>{scores.respect}</strong></p>
+        <small>+1 for a classroom choice · +2 for written reasoning</small>
       </div>
+      {scores.masteryTotal > 0 && <div className="lecture-respect">
+        <p role="status">Mastery checks <strong>{scores.masteryAnswered ? `${scores.masteryCorrect} / ${scores.masteryAnswered} correct` : 'Pending'}</strong></p>
+        <small>{scores.masteryAnswered} of {scores.masteryTotal} answered independently</small>
+      </div>}
     </header>
     {lecture.classmates?.length ? <LectureSeating
       classmates={lecture.classmates}
@@ -354,21 +420,12 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           const timing = beat.kind === 'teach' ? undefined : beat.timing
           const aside = pageProgress.asides?.[turn]
           const peerReactions = reactions(beat, reply)
-          return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={beat.kind === 'teach' ? 'Teacher' : 'Teacher asks'}>
+          const followUp = selectedFollowUp(beat, reply)
+          const masteryAnswer = beat.kind === 'choice' ? beat.masteryAnswer : undefined
+          return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={masteryAnswer !== undefined ? 'Mastery check' : beat.kind === 'teach' ? 'Teacher' : 'Teacher asks'}>
+            {masteryAnswer !== undefined && <h2 className="lecture-check-title">Mastery check</h2>}
             <div dir="auto">{openingLines.map(line => display(line))}</div>
-            {beat.kind === 'choice' && <div className="lecture-choices" role="group" aria-label="Choose a response">
-              {beat.options.map((option, index) => {
-                const id = `options-${turn}-${index}`
-                return <div className="lecture-option" key={id} data-selected={reply === index} onClick={event => {
-                  if (!readNewTurns && event.target instanceof Element && !event.target.closest(interactiveContent) &&
-                      window.getSelection()?.isCollapsed !== false) reveal(turn, index)
-                }}>
-                  {display({ ...option, id }, 'lecture-option-text')}
-                  <button type="button" className="secondary-button" aria-labelledby={id} disabled={reply !== undefined}
-                    aria-pressed={reply === index} onClick={() => reveal(turn, index)}>{reply === index ? 'Chosen' : 'Choose'}</button>
-                </div>
-              })}
-            </div>}
+            {beat.kind === 'choice' && choices(beat.options, reply, `options-${turn}`, index => reveal(turn, index), 'Choose a response')}
             {beat.kind === 'reflect' && <div className="lecture-reflection">
               {reply === undefined ? <>
                 <label htmlFor={`reflection-${turn}`}>Your reasoning <small>(optional)</small></label>
@@ -388,13 +445,16 @@ export default function LectureRoom({ session, onChange, onLeave }: {
               {reply === undefined && <p>Thinking time is up. You can keep working.</p>}
             </div>}
             {feedbackLines.length > 0 && <section className="lecture-feedback" id={`feedback-${turn}`} aria-label="Teacher response" tabIndex={-1}>
-              <h2>{beat.kind === 'reflect' ? "Teacher's reasoning" : 'Teacher response'}</h2>
+              <h2>{masteryAnswer !== undefined
+                ? (typeof reply === 'number' && reply + 1 === masteryAnswer ? 'Correct' : 'Needs review')
+                : beat.kind === 'reflect' ? "Teacher's reasoning" : 'Teacher response'}</h2>
               <div dir="auto">{feedbackLines.map(line => display(line))}</div>
             </section>}
             {peerReactions.length > 0 && <section className="lecture-discussion lecture-reactions" aria-label="Classmate reactions">
               <h2 className="lecture-discussion-title">Classmate reactions</h2>
               {dialogue(peerReactions, `reaction-${turn}`)}
             </section>}
+            {followUp && renderFollowUp(followUp, turn)}
           </section>
         })}
       </article>

@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { makeLecturePrompt } from './lecture'
-import type { LectureSession } from './LectureRoom'
+import type { LectureSession } from './workspace'
 
 export default function LectureSetup({ sessions, onResume, onSample, onFarsiSample, onImport, onBack }: {
   sessions: LectureSession[]
