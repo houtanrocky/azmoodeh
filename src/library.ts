@@ -1,14 +1,15 @@
 import type { RunData } from './App'
+import type { DailyQuestion, DailySubject } from './daily'
 import { readAttempt, readLectureSession, type LectureSession, type ReviewDate, type Workspace } from './workspace'
 
 let connection: Promise<IDBDatabase> | undefined
-const stores = ['attempts', 'lectures', 'reviewDates']
+const stores = ['attempts', 'lectures', 'reviewDates', 'dailySubjects', 'dailyQuestions']
 const legacyAttemptKey = 'stillroom.active-run.v1'
 const legacyLecturePrefix = 'stillroom.lecture.v1.'
 
 function database() {
   if (!connection) connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('stillroom-library', 2)
+    const request = indexedDB.open('stillroom-library', 3)
     let blocked = false
     request.onupgradeneeded = () => {
       for (const name of stores) {
@@ -51,36 +52,44 @@ function readResult<T>(request: IDBRequest<T>) {
   })
 }
 
-async function save(store: string, value: RunData | LectureSession) {
+async function save(store: string, value: RunData | LectureSession | DailySubject | DailyQuestion, addOnly = false) {
   const db = await database()
   const tx = db.transaction(store, 'readwrite')
-  tx.objectStore(store).put(value)
+  const target = tx.objectStore(store)
+  if (addOnly) target.add(value)
+  else target.put(value)
   await committed(tx)
 }
 
 export const saveAttempt = (attempt: RunData) => save('attempts', attempt)
 export const saveLectureSession = (session: LectureSession) => save('lectures', session)
+export const addDailySubject = (subject: DailySubject) => save('dailySubjects', subject, true)
+export const addDailyQuestion = (question: DailyQuestion) => save('dailyQuestions', question, true)
 
 export async function readWorkspace(): Promise<Workspace> {
   const db = await database()
   const tx = db.transaction(stores)
-  const [attempts, lectures, reviewDates] = await Promise.all([
+  const [attempts, lectures, reviewDates, dailySubjects, dailyQuestions] = await Promise.all([
     readResult<RunData[]>(tx.objectStore('attempts').getAll()),
     readResult<LectureSession[]>(tx.objectStore('lectures').getAll()),
     readResult<ReviewDate[]>(tx.objectStore('reviewDates').getAll()),
+    readResult<DailySubject[]>(tx.objectStore('dailySubjects').getAll()),
+    readResult<DailyQuestion[]>(tx.objectStore('dailyQuestions').getAll()),
     committed(tx),
   ])
   return {
     attempts: attempts.sort((a, b) => b.updated - a.updated),
     lectures: lectures.sort((a, b) => b.updated - a.updated),
     reviewDates,
+    dailySubjects: dailySubjects.sort((a, b) => a.name.localeCompare(b.name)),
+    dailyQuestions,
   }
 }
 
 export async function mergeWorkspace(workspace: Workspace) {
   const db = await database()
   const tx = db.transaction(stores, 'readwrite')
-  const added = { exams: 0, lectures: 0, reviewDates: 0 }
+  const added = { exams: 0, lectures: 0, reviewDates: 0, dailySubjects: 0, dailyQuestions: 0 }
   function addMissing(storeName: string, records: { id: string }[], bucket: keyof typeof added) {
     if (!records.length) return
     const store = tx.objectStore(storeName)
@@ -98,12 +107,14 @@ export async function mergeWorkspace(workspace: Workspace) {
   addMissing('attempts', workspace.attempts, 'exams')
   addMissing('lectures', workspace.lectures, 'lectures')
   addMissing('reviewDates', workspace.reviewDates, 'reviewDates')
+  addMissing('dailySubjects', workspace.dailySubjects, 'dailySubjects')
+  addMissing('dailyQuestions', workspace.dailyQuestions, 'dailyQuestions')
   await committed(tx)
   return added
 }
 
 export async function loadWorkspace() {
-  const legacy: Workspace = { attempts: [], lectures: [], reviewDates: [] }
+  const legacy: Workspace = { attempts: [], lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [] }
   const candidates: { key: string; raw: string; item: RunData | LectureSession }[] = []
   try {
     const storage = window.localStorage

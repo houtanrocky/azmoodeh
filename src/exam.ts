@@ -1,4 +1,5 @@
 import { lectureMode, validateLecture } from './lecture'
+import { dailyFormat } from './daily'
 
 export type Hint = { label: string; text: string; cost: number }
 export type Choice = { id: string; text: string }
@@ -195,6 +196,7 @@ function readStudyJson(raw: string, includeLectures: boolean) {
 
 export function parseStudyDocument(raw: string) {
   const value = readStudyJson(raw, true)
+  if (isRecord(value) && value.format === dailyFormat) throw new Error('Open Question of the Day to import this question for its subject and date.')
   if (!isRecord(value)) throw new Error('Could not find an exam or lecture. An exam needs a questions array. A lecture needs mode "smart-teacher-lecturing" and a pages array.')
   return value.mode === lectureMode ? validateLecture(value) : validateExam(value)
 }
@@ -203,6 +205,14 @@ export function parseExam(raw: string): Exam {
   const value = readStudyJson(raw, false)
   if (!value) throw new Error('Could not find a valid JSON exam. Paste the exam object, even if it is surrounded by extra text.')
   return validateExam(value)
+}
+
+export function parseDailyQuestion(raw: string, subject: string, day: string): Question {
+  const value = readStudyJson(raw, false)
+  if (!isRecord(value) || value.format !== dailyFormat) throw new Error('Paste the daily question JSON from the generated prompt.')
+  if (value.subject !== subject || value.date !== day) throw new Error(`The JSON must be for ${subject} on ${day}. Check the selected subject and date.`)
+  if (!Array.isArray(value.questions) || value.questions.length !== 1) throw new Error('A daily question import must contain exactly one question.')
+  return validateExam(value).questions[0]
 }
 
 export function validateExam(value: unknown): Exam {

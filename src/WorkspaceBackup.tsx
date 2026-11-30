@@ -52,6 +52,8 @@ export default function WorkspaceBackup({ ready, backLabel, onBack, onRestored }
         added.exams && `${added.exams} exam ${added.exams === 1 ? 'attempt' : 'attempts'}`,
         added.lectures && `${added.lectures} ${added.lectures === 1 ? 'lecture' : 'lectures'}`,
         added.reviewDates && `${added.reviewDates} review ${added.reviewDates === 1 ? 'date' : 'dates'}`,
+        added.dailySubjects && `${added.dailySubjects} daily ${added.dailySubjects === 1 ? 'subject' : 'subjects'}`,
+        added.dailyQuestions && `${added.dailyQuestions} daily ${added.dailyQuestions === 1 ? 'question' : 'questions'}`,
       ].filter(Boolean)
       setNotice(labels.length ? `Restored ${labels.join(', ')}.` : 'No new items to restore.')
     } catch (error) {
@@ -64,7 +66,7 @@ export default function WorkspaceBackup({ ready, backLabel, onBack, onRestored }
   return <main className="exam-library workspace-backup">
     <button className="back-link" onClick={onBack} disabled={busy}><ArrowLeft size={15} /> {backLabel}</button>
     <h1>Workspace backup</h1>
-    <p>Save your exam attempts, lectures, drafts, and any review dates in one file. Restoring adds missing items and keeps the progress already on this device.</p>
+    <p>Save your exams, lectures, drafts, review dates, and daily questions in one file. Restoring adds missing items and keeps the progress already on this device.</p>
     <div className="workspace-backup-actions">
       <button className="primary-button" disabled={!ready || busy} onClick={download}><Download size={16} /> Download workspace backup</button>
       <label className="backup-input">

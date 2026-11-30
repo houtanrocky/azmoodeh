@@ -1,4 +1,4 @@
-import { loadWorkspace, saveAttempt, saveLectureSession } from './library'
+import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -13,14 +13,18 @@ import { buildReview, mistakeSource, questionHistory, reviewLimit, topicStatisti
 import TopicStatistics from './TopicStatistics'
 import WorkspaceBackup from './WorkspaceBackup'
 import type { LectureSession } from './workspace'
+import { dailyTasks, localDay, recordDailySolve, type DailyAttempt, type DailyQuestion, type DailySelection, type DailySubject } from './daily'
+import DailyQuestions from './DailyQuestions'
+import { DailyCelebration, DailyReminder } from './DailyChecklist'
 
-type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup'
-export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory }
+type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup' | 'daily'
+export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
 type PromptSpec = { subject: string; goal: string; level: string; mode: Exam['mode']; style: string; hideOptionsUntilWork: boolean; includeReferences: boolean; includeStudyGuide: boolean; questionCounts: Record<QuestionType, number>; choicesPerQuestion: number }
 const defaultPrompt: PromptSpec = { subject: 'Advanced linear algebra', goal: 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.', level: 'Advanced graduate', mode: 'washback', style: 'Difficult but fair. Favor proof insight, counterexamples, subtle assumptions, and calculations that reveal conceptual gaps.', hideOptionsUntilWork: false, includeReferences: false, includeStudyGuide: false, questionCounts: { 'multiple-choice': 0, 'short-answer': 6, 'free-response': 0, proof: 4 }, choicesPerQuestion: 4 }
 const questionType = (q: Question): QuestionType => q.type ?? (q.choices.length ? 'multiple-choice' : 'short-answer')
 const fmtTime = (n: number) => `${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 const RichText = lazy(() => import('./RichText'))
+const reminderKey = 'stillroom.daily-reminder-dismissed'
 function Content({ text, className = '' }: { text: string; className?: string }) {
   return <Suspense fallback={<div className={`rich-text ${className}`}>{text}</div>}><RichText text={text} className={className} /></Suspense>
 }
@@ -141,6 +145,15 @@ export default function App() {
     try { return localStorage.getItem('stillroom.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
   })
   const [screen, setScreen] = useState<Screen>('welcome')
+  const [dailySubjects, setDailySubjects] = useState<DailySubject[]>([])
+  const [dailyQuestions, setDailyQuestions] = useState<DailyQuestion[]>([])
+  const [dailySelection, setDailySelection] = useState<DailySelection>()
+  const [today, setToday] = useState(localDay)
+  const [reminderDismissed, setReminderDismissed] = useState(() => {
+    try { return localStorage.getItem(reminderKey) } catch { return null }
+  })
+  const [celebration, setCelebration] = useState<{ key: string; subject: string }>()
+  const celebrated = useRef(new Set<string>())
   const [backupFrom, setBackupFrom] = useState<'welcome' | 'library'>('welcome')
   const [lectureSessions, setLectureSessions] = useState<LectureSession[]>([])
   const [lectureSession, setLectureSession] = useState<LectureSession | null>(null)
@@ -222,11 +235,14 @@ export default function App() {
   })
 
   const [library, setLibrary] = useState<RunData[]>([])
+  const dailyAttempts = useMemo(() => run?.daily ? [run, ...library.filter(item => item.id !== run.id)] : library, [library, run])
+  const todaysTasks = useMemo(() => dailyTasks(dailySubjects, dailyQuestions, dailyAttempts, today), [dailySubjects, dailyQuestions, dailyAttempts, today])
+  const doneToday = todaysTasks.filter(task => task.status === 'solved' || task.status === 'later').length
   const review = useMemo(() => screen === 'welcome' ? buildReview(library) : null, [library, screen])
   const reviewCount = review?.exam.questions.length ?? 0
   const unfinished = run && !run.completed ? run : null
   const pendingReview = unfinished?.review ? unfinished : library.find(item => item.id !== run?.id && item.review && !item.completed)
-  const pendingExam = unfinished && !unfinished.review ? unfinished : library.find(item => item.id !== run?.id && !item.review && !item.completed)
+  const pendingExam = unfinished && !unfinished.review && !unfinished.daily ? unfinished : library.find(item => item.id !== run?.id && !item.review && !item.daily && !item.completed)
   const visibleAttempts = library.filter(item => examFilter === 'all' || Boolean(item.completed) === (examFilter === 'completed'))
   const resultAttempt = screen === 'results' ? run : null
   const resultHistory = useMemo(() => resultAttempt ? questionHistory([resultAttempt]) : [], [resultAttempt])
@@ -274,10 +290,12 @@ export default function App() {
   const [storageError, setStorageError] = useState('')
   useEffect(() => {
     let mounted = true
-    loadWorkspace().then(({ attempts, lectures }) => {
+    loadWorkspace().then(({ attempts, lectures, dailySubjects, dailyQuestions }) => {
       if (!mounted) return
       setLibrary(attempts)
       setLectureSessions(lectures)
+      setDailySubjects(dailySubjects)
+      setDailyQuestions(dailyQuestions)
       const latest = attempts.find(item => !item.completed)
       if (latest) { setRun(latest); setMode(latest.mode) }
       setReady(true)
@@ -289,6 +307,10 @@ export default function App() {
     return () => { mounted = false }
   }, [])
   useEffect(() => {
+    const timer = window.setInterval(() => setToday(localDay()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
     if (!ready || !run || (screen !== 'run' && screen !== 'results')) return
     const attempt = { ...run, updated: Date.now() }
     saveAttempt(attempt).then(() => {
@@ -297,13 +319,27 @@ export default function App() {
     }).catch(() => setStorageError('Your latest changes could not be saved. Check available browser storage.'))
   }, [run, screen, ready])
   useEffect(() => {
+    if (!run?.daily?.solvedOn || screen !== 'run') return
+    const daily = run.daily
+    const key = JSON.stringify([daily.questionId, daily.version])
+    if (celebrated.current.has(key)) return
+    celebrated.current.add(key)
+    if (library.some(item => item.daily?.questionId === daily.questionId && item.daily.version === daily.version && item.daily.solvedOn)) return
+    setCelebration({ key, subject: run.exam.subject ?? 'this subject' })
+  }, [run, screen, library])
+  useEffect(() => {
+    if (!celebration) return
+    const timer = window.setTimeout(() => setCelebration(undefined), 2600)
+    return () => window.clearTimeout(timer)
+  }, [celebration])
+  useEffect(() => {
     if (!run || run.paused || screen !== 'run') return
     const timer = window.setInterval(() => setRun(r => r ? { ...r, seconds: r.seconds + 1 } : r), 1000)
     return () => window.clearInterval(timer)
   }, [run?.paused, screen])
 
-  const startWith = (selectedExam: Exam, selectedMode: Exam['mode'], review?: ReviewHistory) => {
-    const active: RunData = { id: crypto.randomUUID(), updated: Date.now(), exam: selectedExam, mode: selectedMode, index: 0, answers: {}, responses: {}, selfGrades: {}, committed: [], hints: {}, work: {}, revealedChoices: [], explanations: {}, seconds: 0, paused: false, studyGuideOpen: !!(selectedExam.studyGuide || selectedExam.readingReferences?.length), review }
+  const startWith = (selectedExam: Exam, selectedMode: Exam['mode'], review?: ReviewHistory, daily?: DailyAttempt) => {
+    const active: RunData = { id: crypto.randomUUID(), updated: Date.now(), exam: selectedExam, mode: selectedMode, index: 0, answers: {}, responses: {}, selfGrades: {}, committed: [], hints: {}, work: {}, revealedChoices: [], explanations: {}, seconds: 0, paused: false, studyGuideOpen: !!(selectedExam.studyGuide || selectedExam.readingReferences?.length), review, daily: daily && { ...daily, solvedOn: undefined } }
     setRun(active); setMode(selectedMode); setScreen('run'); setError(''); setConfirmFinish(false); setFocus(false)
     window.scrollTo(0, 0)
   }
@@ -311,7 +347,24 @@ export default function App() {
     setRun(attempt); setMode(attempt.mode); setScreen('run'); setError(''); setConfirmFinish(false); setFocus(false)
     window.scrollTo(0, 0)
   }
-  const updateRun = (fn: (current: RunData) => RunData) => setRun(r => r ? fn(r) : r)
+  const updateRun = (fn: (current: RunData) => RunData) => setRun(r => r ? recordDailySolve(fn(r)) : r)
+  const openDaily = () => {
+    setScreen('daily')
+    setFocus(false)
+    window.scrollTo(0, 0)
+  }
+  const dismissDaily = () => {
+    setReminderDismissed(today)
+    try { localStorage.setItem(reminderKey, today) } catch { /* Keep the dismissal for this visit. */ }
+  }
+  const openDailyQuestion = (subject: DailySubject, question: DailyQuestion) => {
+    const matching = dailyAttempts.filter(item => item.daily?.questionId === question.id && item.daily.version === question.version)
+    const existing = matching.find(item => item.daily?.solvedOn === question.day) ??
+      matching.find(item => item.daily?.solvedOn) ?? matching.find(item => !item.completed)
+    if (existing) { resumeAttempt(existing); return }
+    startWith({ title: `Question of the Day · ${question.day}`, subject: subject.name, mode: 'washback', questions: [question.question] },
+      'washback', undefined, { questionId: question.id, version: question.version, day: question.day })
+  }
   const goToQuestion = (index: number) => {
     questionMapRef.current?.close()
     updateRun(r => ({ ...r, index }))
@@ -385,7 +438,7 @@ export default function App() {
     if (!run || run.committed.includes(q.id)) return
     if (questionType(q) !== 'multiple-choice' && !(run.responses[q.id] ?? '').trim()) return
     const committed = [...run.committed, q.id]
-    setRun({ ...run, answers: skipped ? { ...run.answers, [q.id]: '' } : run.answers, committed })
+    updateRun(current => ({ ...current, answers: skipped ? { ...current.answers, [q.id]: '' } : current.answers, committed }))
     window.requestAnimationFrame(() => answerReviewRef.current?.focus())
   }
   const finish = () => {
@@ -456,6 +509,7 @@ export default function App() {
   })()
 
   return <div className={`app-shell ${screen === 'run' && !run?.studyGuideOpen ? 'session-open' : ''} ${focus && screen === 'run' ? 'focus-mode' : ''}`}>
+    {celebration && <DailyCelebration key={celebration.key} subject={celebration.subject} />}
     <header className="topbar">
       <button className="brand" onClick={goHome} aria-label="Stillroom home"><span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span></button>
       <div className="topbar-right">
@@ -480,13 +534,26 @@ export default function App() {
       <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
     </div>}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
+    {screen === 'daily' && <DailyQuestions subjects={dailySubjects} questions={dailyQuestions} attempts={dailyAttempts} today={today}
+      selection={dailySelection} onSelect={setDailySelection} onOpen={openDailyQuestion} onBack={goHome}
+      onAddSubject={async subject => { await addDailySubject(subject); setDailySubjects(items => [...items, subject].sort((a, b) => a.name.localeCompare(b.name))) }}
+      onAddQuestion={async question => { await addDailyQuestion(question); setDailyQuestions(items => [...items, question]) }}
+    />}
+    {screen === 'welcome' && ready && dailySubjects.length > 0 && today !== reminderDismissed && !promptOpen && !jsonOpen &&
+      <DailyReminder key={today} tasks={todaysTasks} onDismiss={dismissDaily} onSelect={subjectId => {
+        dismissDaily()
+        setDailySelection({ subjectId, day: today })
+        openDaily()
+      }} />}
     {screen === 'backup' && <WorkspaceBackup
       ready={ready}
       backLabel={backupFrom === 'library' ? 'Exams' : 'Study'}
       onBack={() => setScreen(backupFrom)}
-      onRestored={({ attempts, lectures }) => {
+      onRestored={({ attempts, lectures, dailySubjects, dailyQuestions }) => {
         setLibrary(attempts)
         setLectureSessions(lectures)
+        setDailySubjects(dailySubjects)
+        setDailyQuestions(dailyQuestions)
         setStorageError('')
         setLectureStorageError('')
       }}
@@ -524,7 +591,7 @@ export default function App() {
           {item.explanations[q.id] && <ExplanationDocument raw={item.explanations[q.id]} questionId={q.id} />}
         </section>)}</details>}
         <button className="secondary-button" onClick={() => {
-          if (item.completed) startWith(item.exam, item.mode, item.review)
+          if (item.completed) startWith(item.exam, item.mode, item.review, item.daily)
           else resumeAttempt(item)
         }}>{item.completed ? 'Practice again' : 'Resume attempt'}</button>
       </article>)}
@@ -532,6 +599,10 @@ export default function App() {
     {screen === 'welcome' && ready && <main className="study-home">
       <h1>Study</h1>
       <div className="home-sessions">
+        <section className="home-session">
+          <div><h2>Question of the Day</h2><p>{todaysTasks.length ? `${doneToday} of ${todaysTasks.length} done today` : 'Set up one daily question per subject.'}</p></div>
+          <button className="secondary-button" onClick={openDaily}>Open daily questions <ArrowRight size={16} /></button>
+        </section>
         <section className="home-session">
           <div><h2>Smart Teacher Lecturing</h2><p>Think through challenging claims with an interactive, read-aloud teacher.</p></div>
           <button className="secondary-button" onClick={openLectures}>Open lectures <ArrowRight size={16} /></button>
@@ -570,7 +641,7 @@ export default function App() {
       <button className="back-link workspace-backup-link" onClick={() => openBackup('welcome')}>Workspace backup</button>
     </main>}
 
-    {screen === 'run' && run && current && <main className="run-page"><div className="run-heading"><button className="back-link" onClick={goHome}><ArrowLeft size={15} /> Leave session</button><div className="run-title-wrap"><span className="run-subject">{run.exam.subject || 'Independent study'} <span aria-hidden="true">|</span> {run.mode === 'washback' ? 'Washback' : 'Feedback'}</span><h1>{run.exam.title}</h1></div><div className="run-heading-right"><div className="score-chip"><span>POINTS</span><b>{score(run)}<i> / {maxScore}</i></b></div><button className={`focus-button ${focus ? 'selected' : ''}`} onClick={() => setFocus(f => !f)}><Focus size={15} /> {focus ? 'Exit focus' : 'Focus mode'}</button></div></div>
+    {screen === 'run' && run && current && <main className="run-page"><div className="run-heading"><button className="back-link" onClick={run.daily ? openDaily : goHome}><ArrowLeft size={15} /> Leave session</button><div className="run-title-wrap"><span className="run-subject">{run.exam.subject || 'Independent study'} <span aria-hidden="true">|</span> {run.mode === 'washback' ? 'Washback' : 'Feedback'}</span><h1>{run.exam.title}</h1></div><div className="run-heading-right"><div className="score-chip"><span>POINTS</span><b>{score(run)}<i> / {maxScore}</i></b></div><button className={`focus-button ${focus ? 'selected' : ''}`} onClick={() => setFocus(f => !f)}><Focus size={15} /> {focus ? 'Exit focus' : 'Focus mode'}</button></div></div>
       {run.studyGuideOpen && <section className="study-guide-panel"><h2>Study notes</h2>{run.exam.studyGuide && <Content className="study-guide-content" text={run.exam.studyGuide} />}{run.exam.readingReferences?.length ? <div><h3>Suggested reading</h3><ul>{run.exam.readingReferences.map((item, i) => <li key={i}><Content text={item} /></li>)}</ul></div> : null}<button className="primary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:false}))}>Go to questions <ArrowRight size={15}/></button></section>}<div className="run-guide-toggle" style={{display:run.exam.studyGuide || run.exam.readingReferences?.length ? undefined : "none"}}><button className="secondary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:true}))}>Study notes and reading</button></div><div className="run-layout" style={{display:run.studyGuideOpen?"none":undefined}}><aside className="study-rail"><div className="rail-section rail-progress"><div className="rail-label">Answered <span>{answered} / {run.exam.questions.length}</span></div><div className="progress-track"><i style={{ width: `${answered / run.exam.questions.length * 100}%` }} /></div>{questionMap}</div>
         <div className="rail-section rail-tools"><div className="rail-label">SESSION</div><div className="clock"><Clock3 size={14} /><span>{fmtTime(run.seconds)}</span><button title={run.paused ? 'Resume timer' : 'Pause timer'} onClick={() => updateRun(r => ({ ...r, paused: !r.paused }))}>{run.paused ? <Play size={13} /> : <Pause size={13} />}</button></div></div>
         <div className="rail-bottom"><button className="finish-link" onClick={() => setConfirmFinish(true)}>Finish session <ArrowRight size={14} /></button></div></aside>
@@ -653,9 +724,9 @@ export default function App() {
       </div>
       <div className="result-actions">
         {resultReview && resultReviewCount > 0 && <button className="primary-button" onClick={() => startWith(resultReview.exam, resultReview.exam.mode, resultReview.previous)}>{reviewLabel(resultReviewCount)} <ArrowRight size={16} /></button>}
-        <button className={resultReviewCount ? 'secondary-button' : 'primary-button'} onClick={() => startWith(run.exam, run.mode, run.review)}><RotateCcw size={15} /> Try this set again</button>
+        <button className={resultReviewCount ? 'secondary-button' : 'primary-button'} onClick={() => startWith(run.exam, run.mode, run.review, run.daily)}><RotateCcw size={15} /> Try this set again</button>
         {resultReviewCount > 0 && <button className="secondary-button" onClick={() => openMistakePractice('', resultHistory.filter(entry => entry.practice).map(entry => entry.key))}>Practice from mistakes</button>}
-        <button className="secondary-button" onClick={goHome}>Home</button>
+        <button className="secondary-button" onClick={run.daily ? openDaily : goHome}>{run.daily ? 'Question of the Day' : 'Home'}</button>
       </div>
     </main>}
 

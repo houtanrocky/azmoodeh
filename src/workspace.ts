@@ -1,6 +1,7 @@
 import type { RunData } from './App'
 import { validateExam } from './exam'
 import { validateLecture, type Lecture, type TeacherLine } from './lecture'
+import { isDay, questionKey, subjectKey, type DailyAttempt, type DailyQuestion, type DailySubject } from './daily'
 
 export type FollowUpProgress = { hintCount: number; reply?: number }
 export type PageProgress = {
@@ -21,7 +22,13 @@ export type LectureSession = {
 }
 
 export type ReviewDate = { id: string; dueAt: number }
-export type Workspace = { attempts: RunData[]; lectures: LectureSession[]; reviewDates: ReviewDate[] }
+export type Workspace = {
+  attempts: RunData[]
+  lectures: LectureSession[]
+  reviewDates: ReviewDate[]
+  dailySubjects: DailySubject[]
+  dailyQuestions: DailyQuestion[]
+}
 export const workspaceFormat = 'stillroom-workspace-v1'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,6 +49,21 @@ function id(value: unknown, path: string) {
   const result = text(value, path)
   if (!result.trim()) throw new Error(`${path} needs an ID.`)
   return result
+}
+
+function date(value: unknown, path: string) {
+  if (!isDay(value)) throw new Error(`${path} needs a valid date in YYYY-MM-DD format.`)
+  return value
+}
+
+function readDailyAttempt(value: unknown, path: string): DailyAttempt {
+  const daily = record(value, path)
+  return {
+    questionId: id(daily.questionId, `${path} question ID`),
+    version: id(daily.version, `${path} version`),
+    day: date(daily.day, path),
+    ...(daily.solvedOn === undefined ? {} : { solvedOn: date(daily.solvedOn, `${path} solve date`) }),
+  }
 }
 
 function number(value: unknown, path: string) {
@@ -82,6 +104,9 @@ export function readAttempt(value: unknown, path: string): RunData {
   const stringMap = (key: string) => entries(item[key] ?? {}, `${path} ${key}`, (entry, _, label) => text(entry, label))
   const mode = item.mode ?? exam.mode
   if (mode !== 'feedback' && mode !== 'washback') throw new Error(`${path} has an unsupported exam mode.`)
+  if (item.daily !== undefined && (exam.questions.length !== 1 || mode !== 'washback')) {
+    throw new Error(`${path} needs exactly one washback question for a daily attempt.`)
+  }
   return {
     id: id(item.id, path),
     updated: number(item.updated, `${path} update time`),
@@ -103,6 +128,7 @@ export function readAttempt(value: unknown, path: string): RunData {
       if (entry !== 'met' && entry !== 'review') throw new Error(`${label} has an unsupported rating.`)
       return entry
     }),
+    ...(item.daily === undefined ? {} : { daily: readDailyAttempt(item.daily, `${path} daily attempt`) }),
     ...(item.review === undefined ? {} : { review: entries(item.review, `${path} review`, (entry, _, label) => {
       const review = record(entry, label)
       return {
@@ -170,9 +196,17 @@ export function parseWorkspaceBackup(raw: string): Workspace {
   catch { throw new Error('The backup file needs valid JSON.') }
   const backup = record(decoded, 'Backup')
   if (backup.format === 'stillroom-library-v1') {
-    return { attempts: keyed(backup.attempts, 'Exam attempts', readAttempt), lectures: [], reviewDates: [] }
+    return { attempts: keyed(backup.attempts, 'Exam attempts', readAttempt), lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [] }
   }
   if (backup.format !== workspaceFormat) throw new Error('Choose a Stillroom workspace or exam library backup.')
+  const dailySubjects = keyed(backup.dailySubjects ?? [], 'Daily subjects', (value, path) => {
+    const subject = record(value, path)
+    const name = id(subject.name, `${path} name`)
+    const key = id(subject.id, path)
+    if (subjectKey(name) !== key) throw new Error(`${path} does not match its saved name.`)
+    return { id: key, name, guidance: text(subject.guidance, `${path} preferences`) }
+  })
+  const subjectIds = new Set(dailySubjects.map(subject => subject.id))
   return {
     attempts: keyed(backup.attempts, 'Exam attempts', readAttempt),
     lectures: keyed(backup.lectures, 'Lectures', readLectureSession),
@@ -180,6 +214,16 @@ export function parseWorkspaceBackup(raw: string): Workspace {
       const review = record(value, path)
       const dueAt = position(review.dueAt, 8_640_000_000_000_000, `${path} due time`)
       return { id: id(review.id, path), dueAt }
+    }),
+    dailySubjects,
+    dailyQuestions: keyed(backup.dailyQuestions ?? [], 'Daily questions', (value, path) => {
+      const item = record(value, path)
+      const subjectId = id(item.subjectId, `${path} subject`)
+      const day = date(item.day, path)
+      const key = questionKey(subjectId, day)
+      if (!subjectIds.has(subjectId) || item.id !== key) throw new Error(`${path} needs a matching saved subject and date.`)
+      const exam = validateExam({ title: path, mode: 'washback', questions: [item.question] })
+      return { id: key, subjectId, day, version: id(item.version, `${path} version`), question: exam.questions[0] }
     }),
   }
 }

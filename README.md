@@ -15,6 +15,10 @@ Create a production build with `npm run build`.
 
 Open **Workspace backup** from Study or Exams to download your exam attempts, lectures, drafts, and any saved review dates. In another browser profile, open the same screen and choose **Restore backup**. You can then resume a lecture from the saved page and turn. Restoring adds missing items and keeps progress already on that device. Older exam-only backups also work.
 
+## Question of the Day
+
+Open **Question of the Day** from Study and add your subjects with optional question preferences. Select a subject and date, copy its prompt into your AI tool, and paste the returned JSON into Stillroom. Each subject can have one saved question per date. A committed correct answer or a written answer marked as meeting its rubric checks off the task. The calendar distinguishes solves on the assigned date from later solves. The daily checklist opens once per day after you add subjects, and you can dismiss it until tomorrow. Workspace backups include subjects, questions, and attempt history.
+
 ## Natural lecture voices
 
 Stillroom can use Azure Speech for Jenny and Brian in English (`en-US`) and Dilara and Farid in Farsi (`fa-IR`). Create an Azure Speech resource and add its key and region to an ignored `.env.local` file in the repository root. [Azure Speech setup](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/get-started-text-to-speech)
