@@ -528,6 +528,9 @@ export default function App() {
     </header>
 
     {screen !== 'run' && <aside className="app-sidebar" aria-label="Main navigation">
+      <button className="sidebar-brand" type="button" onClick={goHome} aria-label="Stillroom home">
+        <span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span>
+      </button>
       <div className="sidebar-heading"><span>YOUR STUDY DESK</span><small>Choose a space</small></div>
       <nav className="sidebar-nav">
         <button type="button" aria-current={screen === 'welcome' ? 'page' : undefined} onClick={goHome}><BookOpen size={17} /><span>Study</span></button>
