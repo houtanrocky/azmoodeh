@@ -1,6 +1,6 @@
 import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { demoExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
 import { lectureMode, type Lecture } from './lecture'
@@ -508,7 +508,7 @@ export default function App() {
     return { label: lastQuestion || (allCommitted && run.mode === 'washback') ? 'Finish session' : 'Next question', onClick: advance }
   })()
 
-  return <div className={`app-shell ${screen === 'run' && !run?.studyGuideOpen ? 'session-open' : ''} ${focus && screen === 'run' ? 'focus-mode' : ''}`}>
+  return <div className={`app-shell ${screen !== 'run' ? 'has-sidebar' : ''} ${screen === 'run' && !run?.studyGuideOpen ? 'session-open' : ''} ${focus && screen === 'run' ? 'focus-mode' : ''}`}>
     {celebration && <DailyCelebration key={celebration.key} subject={celebration.subject} />}
     <header className="topbar">
       <button className="brand" onClick={goHome} aria-label="Stillroom home"><span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span></button>
@@ -526,6 +526,22 @@ export default function App() {
         </div>
       </div>
     </header>
+
+    {screen !== 'run' && <aside className="app-sidebar" aria-label="Main navigation">
+      <div className="sidebar-heading"><span>YOUR STUDY DESK</span><small>Choose a space</small></div>
+      <nav className="sidebar-nav">
+        <button type="button" aria-current={screen === 'welcome' ? 'page' : undefined} onClick={goHome}><BookOpen size={17} /><span>Study</span></button>
+        <button type="button" aria-current={screen === 'library' ? 'page' : undefined} onClick={() => setScreen('library')}><Layers2 size={17} /><span>Exams</span></button>
+        <button type="button" aria-current={screen === 'lectures' || screen === 'lecture' ? 'page' : undefined} onClick={openLectures}><BookOpen size={17} /><span>Lectures</span></button>
+        <button type="button" className="sidebar-daily" aria-current={screen === 'daily' ? 'page' : undefined} onClick={openDaily}>
+          <CalendarCheck2 size={17} /><span>Question of the Day</span>
+          {todaysTasks.length > 0 && <small>{doneToday}/{todaysTasks.length}</small>}
+        </button>
+        <button type="button" aria-current={screen === 'statistics' ? 'page' : undefined} onClick={() => setScreen('statistics')}><CheckCheck size={17} /><span>Progress</span></button>
+        <button type="button" aria-current={screen === 'backup' ? 'page' : undefined} onClick={() => openBackup('welcome')}><Archive size={17} /><span>Workspace backup</span></button>
+      </nav>
+      {dailySubjects.length > 0 && <div className="sidebar-daily-status"><b>{doneToday} of {todaysTasks.length}</b><span>daily questions done</span></div>}
+    </aside>}
 
     {storageError && <p role="alert" className="storage-alert">{storageError}</p>}
     {(screen === 'lectures' || screen === 'lecture') && lectureStorageError && <p role="alert" className="storage-alert">{lectureStorageError}</p>}
