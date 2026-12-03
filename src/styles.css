@@ -440,6 +440,40 @@
 .answer-comparison + .rubric-review { margin-top: 14px; }
 .result-breakdown { margin: 12px 0 0; color: var(--ink); font-size: 13px; line-height: 1.6; }
 .results-page .result-subtitle { margin: 0 0 20px; }
+.results-page { width: min(760px, calc(100% - 32px)); }
+.result-follow-up { width: 100%; }
+.result-follow-up > p { margin: 0; color: var(--ink); font-size: 13px; }
+.result-prompt { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); text-align: left; }
+.result-prompt label { font-weight: 600; }
+.result-prompt p, .result-prompt [role='status'] { font-size: 13px; }
+.result-prompt [role='status']:not(:empty) { margin-top: 8px; }
+.result-prompt .prompt-preview { font-size: 12px; }
+.result-prompt .prompt-actions { flex-wrap: wrap; }
+.result-table {
+  --correct-row: #edf5eb;
+  --correct-label: #2f633a;
+  --incorrect-row: #fbefed;
+  --incorrect-label: #963c32;
+  width: 100%;
+  margin: 24px 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--paper);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+}
+:root[data-theme='dark'] .result-table { --correct-row: #263b2b; --correct-label: #b6e2bf; --incorrect-row: #422e2c; --incorrect-label: #ffc1b8; }
+.result-table caption { margin-bottom: 8px; text-align: left; font-weight: 600; }
+.result-table th, .result-table td { padding: 10px clamp(6px, 2vw, 14px); border-bottom: 1px solid var(--line); vertical-align: top; }
+.result-table thead th:first-child { width: 3ch; box-sizing: content-box; }
+.result-table thead th:last-child { width: clamp(80px, 25%, 150px); }
+.result-table td { overflow-wrap: anywhere; }
+.result-table td .katex-display { overflow-x: auto; }
+.result-table tr[data-outcome='correct'] { background: var(--correct-row); }
+.result-table tr[data-outcome='needs review'] { background: var(--incorrect-row); }
+.result-table tr[data-outcome='correct'] td:last-child { color: var(--correct-label); font-weight: 600; }
+.result-table tr[data-outcome='needs review'] td:last-child { color: var(--incorrect-label); font-weight: 600; }
 .confirm-modal { position: fixed; inset: 0; height: fit-content; max-width: calc(100% - 28px); color: var(--ink); }
 .confirm-modal h2 { margin-top: 0; color: var(--ink); }
 

@@ -9,7 +9,7 @@ import LectureRoom, { newLectureSession } from './LectureRoom'
 import LectureSetup from './LectureSetup'
 import MathToolbox from './MathToolbox'
 import { relatednessLevels, studyInstructions, studyPurposes, type Relatedness, type StudyPurpose } from './studyPurpose'
-import { buildReview, mistakeSource, questionHistory, reviewLimit, topicStatistics, type ReviewHistory } from './questionHistory'
+import { buildReview, mistakeSource, questionHistory, reviewLimit, topicStatistics, type QuestionHistoryEntry, type ReviewHistory } from './questionHistory'
 import TopicStatistics from './TopicStatistics'
 import WorkspaceBackup from './WorkspaceBackup'
 import type { LectureSession } from './workspace'
@@ -135,6 +135,79 @@ function makePrompt(spec: PromptSpec, instructions: string) {
     `JSON SHAPE EXAMPLES (one example for every selected type; replace sample content and produce exactly ${total} questions with the type counts above):`,
     JSON.stringify(sample, null, 2),
   ].filter(Boolean).join('\n\n')
+}
+
+function makeFollowUpPrompt(run: RunData, missed: QuestionHistoryEntry[]) {
+  const questionCounts = { 'multiple-choice': 0, 'short-answer': 0, 'free-response': 0, proof: 0 }
+  const source = mistakeSource(missed).map((item, index) => {
+    const { question } = missed[index]
+    const type = questionType(question)
+    questionCounts[type]++
+    return { ...item, type, difficulty: question.difficulty, rubric: question.rubric }
+  })
+  const instructions = studyInstructions('mistakes', source, 'transfer', '', false)
+  return makePrompt({
+    ...defaultPrompt,
+    subject: run.exam.subject?.trim() || run.exam.title,
+    goal: 'Reassess the concepts and skills behind the incorrect answers in this attempt.',
+    level: 'Match the source questions',
+    mode: run.mode,
+    style: 'Write one new question for each source question. Keep its question type and approximate difficulty. Change the details or context so the learner has to solve it afresh.',
+    hideOptionsUntilWork: run.exam.hideOptionsUntilWork ?? false,
+    questionCounts,
+  }, instructions)
+}
+
+const resultLabels = { correct: 'Correct', 'needs review': 'Incorrect', ungraded: 'Awaiting self-check', unanswered: 'Unanswered' }
+
+function ResultDetails({ run, history, onImport }: { run: RunData; history: QuestionHistoryEntry[]; onImport: () => void }) {
+  const [promptOpen, setPromptOpen] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('')
+  const promptRef = useRef<HTMLTextAreaElement>(null)
+  const promptId = useId()
+  const missed = history.filter(entry => entry.outcome === 'needs review')
+  const prompt = promptOpen ? makeFollowUpPrompt(run, missed) : ''
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopyStatus('Prompt copied.')
+    } catch {
+      promptRef.current?.focus()
+      promptRef.current?.select()
+      setCopyStatus('The prompt is selected. Use your device’s copy shortcut.')
+    }
+  }
+
+  return <>
+    <div className="result-follow-up">
+      {missed.length > 0 ? <button className="primary-button" aria-expanded={promptOpen} aria-controls={promptId} onClick={() => {
+        setCopyStatus('')
+        setPromptOpen(open => !open)
+      }}>{promptOpen ? 'Hide follow-up exam prompt' : 'Generate follow-up exam prompt'}</button> : <p>No incorrect answers to build a follow-up exam from.</p>}
+      <div id={promptId} hidden={!promptOpen} className="result-prompt">
+        {promptOpen && <>
+          <label htmlFor={`${promptId}-text`}>Follow-up exam prompt</label>
+          <p>Copy this prompt into your AI tool, then import the exam JSON it returns.</p>
+          <textarea id={`${promptId}-text`} ref={promptRef} className="prompt-preview" readOnly value={prompt} spellCheck={false} onFocus={event => event.currentTarget.select()} />
+          <div className="prompt-actions">
+            <button className="secondary-button" onClick={onImport}><FileJson2 size={14} /> Import exam JSON</button>
+            <button className="primary-button" onClick={copy}><Copy size={14} /> Copy prompt</button>
+          </div>
+          <div role="status">{copyStatus}</div>
+        </>}
+      </div>
+    </div>
+    <table className="result-table">
+      <caption>Question results</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Result</th></tr></thead>
+      <tbody>{history.map((entry, index) => <tr key={entry.key} data-outcome={entry.outcome}>
+        <th scope="row">{index + 1}</th>
+        <td><Content text={entry.question.prompt} /></td>
+        <td>{entry.skipped ? 'Skipped' : resultLabels[entry.outcome]}</td>
+      </tr>)}</tbody>
+    </table>
+  </>
 }
 
 export default function App() {
@@ -741,10 +814,10 @@ export default function App() {
         <small>{resultHistory.filter(entry => entry.outcome === 'correct').length} of {run.exam.questions.length} correct</small>
         {resultSummary.some(([count]) => count > 0) && <p className="result-breakdown">{resultSummary.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(', ')}</p>}
       </div>
+      <ResultDetails key={run.id} run={run} history={resultHistory} onImport={openImport} />
       <div className="result-actions">
         {resultReview && resultReviewCount > 0 && <button className="primary-button" onClick={() => startWith(resultReview.exam, resultReview.exam.mode, resultReview.previous)}>{reviewLabel(resultReviewCount)} <ArrowRight size={16} /></button>}
         <button className={resultReviewCount ? 'secondary-button' : 'primary-button'} onClick={() => startWith(run.exam, run.mode, run.review, run.daily)}><RotateCcw size={15} /> Try this set again</button>
-        {resultReviewCount > 0 && <button className="secondary-button" onClick={() => openMistakePractice('', resultHistory.filter(entry => entry.practice).map(entry => entry.key))}>Practice from mistakes</button>}
         <button className="secondary-button" onClick={run.daily ? openDaily : goHome}>{run.daily ? 'Question of the Day' : 'Home'}</button>
       </div>
     </main>}
