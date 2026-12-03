@@ -127,6 +127,9 @@ function jsonCandidates(raw: string): string[] {
     else if (char === '{') { if (depth++ === 0) start = i }
     else if (char === '}' && depth > 0 && --depth === 0 && start >= 0) candidates.push(raw.slice(start, i + 1))
   }
+  for (const fence of raw.matchAll(/^[ \t]*```(?:json)?[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*\r?$/gim)) {
+    candidates.push(fence[1].trim())
+  }
   return [...new Set(candidates)]
 }
 
@@ -157,12 +160,15 @@ function escapeInvalidJsonBackslashes(raw: string): string {
 
 // Rich-text copies can wrap pretty-printed JSON in Markdown hard breaks and escaped spaces.
 function unwrapMarkdownCopy(raw: string): string | undefined {
-  if (!/^\s*&#(?:x20|32);/im.test(raw) || !/\\[ \t]*\r?\n/.test(raw)) return
+  const hasEscapedIndent = /^[ \t]*&#(?:x20|32);/im.test(raw)
+  const hasHardBreaks = /\\[ \t]*\r?\n/.test(raw)
+  if (!hasEscapedIndent && !hasHardBreaks) return
 
   const structuralJson = raw.split(/\r?\n/).map(line => line
-    .replace(/^([ \t]*)&#(?:x20|32);/i, '$1 ')
+    .replace(/^[ \t]*(?:&#(?:x20|32);[ \t]*)+/i, ' ')
     .replace(/\\[ \t]*$/, '')).join('\n')
 
+  if (!hasEscapedIndent || !hasHardBreaks) return structuralJson
   return structuralJson.replace(/"(?:\\.|[^"\\\r\n])*"/g, literal => literal
     .replace(/\\+([^\\])/g, (token, next: string) => {
       const count = token.length - 1
@@ -173,42 +179,59 @@ function unwrapMarkdownCopy(raw: string): string | undefined {
     }))
 }
 
-function decodeStudyJson(raw: string, includeLectures: boolean): unknown {
+function decodeStudyJson(raw: string, includeLectures: boolean) {
+  let hasValidJson = false
+  let syntaxError: SyntaxError | undefined
   for (const candidate of jsonCandidates(raw)) {
+    let decoded: unknown
     try {
-      let decoded: unknown
-      try { decoded = JSON.parse(candidate) }
-      catch { decoded = JSON.parse(escapeInvalidJsonBackslashes(candidate)) }
-      const parsed = findStudyDocument(decoded, includeLectures)
-      if (parsed) return parsed
-    } catch { /* Try the next balanced object, which may be the actual exam. */ }
+      decoded = JSON.parse(candidate)
+    } catch (error) {
+      try { decoded = JSON.parse(escapeInvalidJsonBackslashes(candidate)) }
+      catch {
+        if (/^[{\[]/.test(candidate) && error instanceof SyntaxError) syntaxError ??= error
+        continue
+      }
+    }
+    hasValidJson = true
+    const document = findStudyDocument(decoded, includeLectures)
+    if (document) return { document, hasValidJson }
   }
+  return { hasValidJson, syntaxError }
 }
 
 function readStudyJson(raw: string, includeLectures: boolean) {
-  let value = decodeStudyJson(raw, includeLectures)
-  if (!value) {
-    const unwrapped = unwrapMarkdownCopy(raw)
-    if (unwrapped) value = decodeStudyJson(unwrapped, includeLectures)
-  }
-  return value
+  const decoded = decodeStudyJson(raw, includeLectures)
+  if (decoded.document) return decoded
+  const unwrapped = unwrapMarkdownCopy(raw)
+  if (!unwrapped) return decoded
+  const repaired = decodeStudyJson(unwrapped, includeLectures)
+  return repaired.document || repaired.hasValidJson ? repaired : decoded
 }
 
 export function parseStudyDocument(raw: string) {
-  const value = readStudyJson(raw, true)
+  const { document: value, hasValidJson, syntaxError } = readStudyJson(raw, true)
   if (isRecord(value) && value.format === dailyFormat) throw new Error('Open Question of the Day to import this question for its subject and date.')
-  if (!isRecord(value)) throw new Error('Could not find an exam or lecture. An exam needs a questions array. A lecture needs mode "smart-teacher-lecturing" and a pages array.')
+  if (!isRecord(value)) {
+    if (hasValidJson) throw new Error('The JSON needs a questions array for an exam, or mode "smart-teacher-lecturing" and a pages array for a lecture.')
+    if (syntaxError) {
+      if (/unexpected end|end of (?:json|data)|unterminated/i.test(syntaxError.message)) throw new Error('The JSON ended unexpectedly. Copy the full response, including the final closing brace.')
+      const location = syntaxError.message.match(/\bline (\d+) column (\d+)\b/i)
+      throw new Error(`The JSON has a syntax error${location ? ` near line ${location[1]}, column ${location[2]}` : ''}. Copy it again with the code block’s Copy button or upload the .json file.`)
+    }
+    throw new Error('Paste the generated JSON response here or upload a .json file.')
+  }
   return value.mode === lectureMode ? validateLecture(value) : validateExam(value)
 }
 
 export function parseExam(raw: string): Exam {
-  const value = readStudyJson(raw, false)
+  const { document: value } = readStudyJson(raw, false)
   if (!value) throw new Error('Could not find a valid JSON exam. Paste the exam object, even if it is surrounded by extra text.')
   return validateExam(value)
 }
 
 export function parseDailyQuestion(raw: string, subject: string, day: string): Question {
-  const value = readStudyJson(raw, false)
+  const { document: value } = readStudyJson(raw, false)
   if (!isRecord(value) || value.format !== dailyFormat) throw new Error('Paste the daily question JSON from the generated prompt.')
   if (value.subject !== subject || value.date !== day) throw new Error(`The JSON must be for ${subject} on ${day}. Check the selected subject and date.`)
   if (!Array.isArray(value.questions) || value.questions.length !== 1) throw new Error('A daily question import must contain exactly one question.')
