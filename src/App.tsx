@@ -1,3 +1,8 @@
+import { demoExamFa } from './demoExamFa'
+import { explanationPromptFa } from './prompts-fa'
+import { tr } from './i18n'
+import { isFarsi, setLanguage } from './i18n'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { itemPath, resolveRoute, screenPaths, type Screen } from './routes'
 import { Pagination, usePagination } from './Pagination'
@@ -53,7 +58,7 @@ function AnswerComparison({ response, model, proof }: { response: string; model:
     { key: 'model', label: proof ? 'Model proof' : 'Model answer', text: model },
   ]
   return <div className="answer-comparison">
-    <div className="choice-switch comparison-switch" role="tablist" aria-label="Compare answers" onKeyDown={event => {
+    <div className="choice-switch comparison-switch" role="tablist" aria-label={tr("Compare answers")} onKeyDown={event => {
       const { key } = event
       if (key !== 'Home' && key !== 'End' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
       const next = key !== 'Home' && (key === 'End' || !showModel)
@@ -75,7 +80,7 @@ function AnswerComparison({ response, model, proof }: { response: string; model:
   </div>
 }
 
-const reviewLabel = (count: number) => `Review ${count} ${count === 1 ? 'question' : 'questions'}`
+const reviewLabel = (count: number) => isFarsi() ? `مرور ${count} پرسش` : `Review ${count} ${count === 1 ? 'question' : 'questions'}`
 const answeredCount = (attempt: RunData) => questionHistory([attempt]).filter(entry => entry.outcome !== 'unanswered').length
 
 function ExplanationDocument({ raw, questionId }: { raw: string; questionId: string }) {
@@ -97,7 +102,7 @@ function makeFollowUpPrompt(run: RunData, missed: QuestionHistoryEntry[], spec: 
     const type = questionType(question)
     return { ...item, type, difficulty: question.difficulty, rubric: question.rubric }
   })
-  const instructions = [studyInstructions('mistakes', source, 'transfer', '', spec.includeStudyGuide), additional.trim() ? `ADDITIONAL LEARNER REQUEST: ${additional.trim()}` : ''].filter(Boolean).join('\n\n')
+  const instructions = [studyInstructions('mistakes', source, 'transfer', '', spec.includeStudyGuide), additional.trim() ? `${isFarsi() ? 'درخواست تکمیلی یادگیرنده' : 'ADDITIONAL LEARNER REQUEST'}: ${additional.trim()}` : ''].filter(Boolean).join('\n\n')
   return makePrompt({
     ...spec,
     subject: run.exam.subject?.trim() || run.exam.title,
@@ -140,12 +145,12 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
       {missed.length > 0 ? <button className="primary-button" aria-expanded={promptOpen} aria-controls={promptId} onClick={() => {
         setCopyStatus('')
         setPromptOpen(open => !open)
-      }}>{promptOpen ? 'Hide practice prompt' : 'Practice your mistakes'}</button> : <p>No incorrect or skipped answers to build a practice exam from.</p>}
+      }}>{promptOpen ? tr("Hide practice prompt") : tr("Practice your mistakes")}</button> : <p>{tr("No incorrect or skipped answers to build a practice exam from.")}</p>}
       <div id={promptId} hidden={!promptOpen} className="result-prompt">
         {promptOpen && <>
-          <p>Build a new exam from the {missed.length} incorrect or skipped {missed.length === 1 ? 'question' : 'questions'} in this session. Copy the prompt into your AI tool, then import the exam JSON it returns.</p>
+          <p>{tr("Build a new exam from the")}{' '}{missed.length} {' '}{tr("incorrect or skipped")}{' '}{tr(missed.length === 1 ? 'question' : 'questions')} {' '}{tr("in this session. Copy the prompt into your AI tool, then import the exam JSON it returns.")}</p>
           <div className="prompt-fields">
-            <div className="prompt-counts"><span>Questions by type <small>{Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)} total (max 60)</small></span><div className="prompt-count-grid">{([['multiple-choice', 'Multiple choice'], ['short-answer', 'Short answer'], ['free-response', 'Written response'], ['proof', 'Proof']] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{label}</span><input aria-label={`${label} question count`} type="number" min={0} max={60} value={spec.questionCounts[type]} onChange={event => {
+            <div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([['multiple-choice', 'Multiple choice'], ['short-answer', 'Short answer'], ['free-response', 'Written response'], ['proof', 'Proof']] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><input aria-label={`${tr(label)} ${tr("question count")}`} type="number" min={0} max={60} value={spec.questionCounts[type]} onChange={event => {
               const value = Number(event.target.value)
               setSpec(current => {
                 const otherTotal = Object.entries(current.questionCounts).reduce((sum, [key, count]) => sum + (key === type ? 0 : count), 0)
@@ -154,29 +159,29 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
               })
               setCopyStatus('')
             }} /></label>)}</div></div>
-            <label>Exam mode<select value={spec.mode} onChange={event => setSpec(current => ({ ...current, mode: event.target.value as Exam['mode'] }))}><option value="washback">Washback (hints cost points)</option><option value="feedback">Feedback (check and revise as you go)</option></select></label>
-            <label className="prompt-style">Anything else? (optional)<textarea rows={2} value={additional} onChange={event => setAdditional(event.target.value)} placeholder="Add a preference for your practice exam" /></label>
-            <label className="prompt-check"><input type="checkbox" checked={spec.hideOptionsUntilWork} onChange={event => setSpec(current => ({ ...current, hideOptionsUntilWork: event.target.checked }))} /><span><b>Solve before seeing choices</b></span></label>
-            <label className="prompt-check"><input type="checkbox" checked={spec.includeReferences} onChange={event => setSpec(current => ({ ...current, includeReferences: event.target.checked }))} /><span><b>Suggest books and chapters</b></span></label>
-            <label className="prompt-check"><input type="checkbox" checked={spec.includeStudyGuide} onChange={event => setSpec(current => ({ ...current, includeStudyGuide: event.target.checked }))} /><span><b>Include a short study guide</b></span></label>
+            <label>{tr("Exam mode")}<select value={spec.mode} onChange={event => setSpec(current => ({ ...current, mode: event.target.value as Exam['mode'] }))}><option value="washback">{tr("Washback (hints cost points)")}</option><option value="feedback">{tr("Feedback (check and revise as you go)")}</option></select></label>
+            <label className="prompt-style">{tr("Anything else? (optional)")}<textarea rows={2} value={additional} onChange={event => setAdditional(event.target.value)} placeholder={tr("Add a preference for your practice exam")} /></label>
+            <label className="prompt-check"><input type="checkbox" checked={spec.hideOptionsUntilWork} onChange={event => setSpec(current => ({ ...current, hideOptionsUntilWork: event.target.checked }))} /><span><b>{tr("Solve before seeing choices")}</b></span></label>
+            <label className="prompt-check"><input type="checkbox" checked={spec.includeReferences} onChange={event => setSpec(current => ({ ...current, includeReferences: event.target.checked }))} /><span><b>{tr("Suggest books and chapters")}</b></span></label>
+            <label className="prompt-check"><input type="checkbox" checked={spec.includeStudyGuide} onChange={event => setSpec(current => ({ ...current, includeStudyGuide: event.target.checked }))} /><span><b>{tr("Include a short study guide")}</b></span></label>
           </div>
-          <label htmlFor={`${promptId}-text`}>Practice exam prompt</label>
+          <label htmlFor={`${promptId}-text`}>{tr("Practice exam prompt")}</label>
           <textarea id={`${promptId}-text`} ref={promptRef} className="prompt-preview" readOnly value={prompt} spellCheck={false} onFocus={event => event.currentTarget.select()} />
           <div className="prompt-actions">
-            <button className="secondary-button" onClick={onImport}><FileJson2 size={14} /> Import exam JSON</button>
-            <button className="primary-button" onClick={copy}><Copy size={14} /> Copy prompt</button>
+            <button className="secondary-button" onClick={onImport}><FileJson2 size={14} /> {' '}{tr("Import exam JSON")}</button>
+            <button className="primary-button" onClick={copy}><Copy size={14} /> {' '}{tr("Copy prompt")}</button>
           </div>
-          <div role="status">{copyStatus}</div>
+          <div role="status">{tr(copyStatus)}</div>
         </>}
       </div>
     </div>
     <table className="result-table">
-      <caption>Question results</caption>
-      <thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Result</th></tr></thead>
+      <caption>{tr("Question results")}</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">{tr("Question")}</th><th scope="col">{tr("Result")}</th></tr></thead>
       <tbody>{pagination.items.map((entry, index) => <tr key={entry.key} data-outcome={entry.outcome}>
         <th scope="row">{pagination.offset + index + 1}</th>
         <td><Content text={entry.question.prompt} /></td>
-        <td>{entry.skipped ? 'Skipped' : resultLabels[entry.outcome]}<details><summary>Review answer</summary><AnswerHistory history={[entry]} /></details></td>
+        <td>{tr(entry.skipped ? 'Skipped' : resultLabels[entry.outcome])}<details><summary>{tr("Review answer")}</summary><AnswerHistory history={[entry]} /></details></td>
       </tr>)}</tbody>
     </table>
     <Pagination {...pagination} onChange={pagination.setPage} label="Question results" />
@@ -184,6 +189,13 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
 }
 
 export default function App() {
+  const { i18n } = useTranslation()
+  const sampleExam = isFarsi() ? demoExamFa : demoExam
+  const language = i18n.language === 'fa' ? 'fa' : 'en'
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr'
+  }, [language])
   const [fontScale, setFontScale] = useState(() => {
     try { return Math.max(0.9, Math.min(1.2, Number(localStorage.getItem('stillroom.fontScale')) || 1)) } catch { return 1 }
   })
@@ -438,7 +450,7 @@ export default function App() {
     const existing = matching.find(item => item.daily?.solvedOn === question.day) ??
       matching.find(item => item.daily?.solvedOn) ?? matching.find(item => !item.completed)
     if (existing) { resumeAttempt(existing); return }
-    startWith({ title: `Question of the Day · ${question.day}`, subject: subject.name, mode: 'washback', questions: [question.question] },
+    startWith({ title: `${tr('Question of the Day')} · ${question.day}`, subject: subject.name, mode: 'washback', questions: [question.question] },
       'washback', undefined, { questionId: question.id, version: question.version, day: question.day })
   }
   const goToQuestion = (index: number) => {
@@ -531,7 +543,7 @@ export default function App() {
     window.scrollTo(0, 0)
   }
   const current = run?.exam.questions[run.index]
-  const explanationPrompt = current ? `You are a patient tutor. Help the learner understand this exact question without changing its meaning.\n\nEXAM: ${run?.exam.title ?? ''}\nSUBJECT: ${run?.exam.subject ?? ''}\nQUESTION DATA (authoritative JSON):\n${JSON.stringify(current, null, 2)}\n\nLEARNER REQUEST: ${explainRequest.trim() || 'Explain the question clearly and identify what it is asking.'}\n\nAvailable output tools: Markdown text, inline/display LaTeX, and a declarative 2D SVG drawing. Use a drawing only when it materially helps (geometry, graphs, diagrams); do not emit executable code, scripts, external URLs, or 3D. Return exactly one JSON object, no fences or extra prose, in this protocol:\n{\n  "protocol": "stillroom.explanation.v1",\n  "questionId": ${JSON.stringify(current.id)},\n  "title": "Brief heading",\n  "blocks": [\n    { "type": "markdown", "content": "Explanation using Markdown and delimited LaTeX" },\n    { "type": "svg", "title": "Diagram title", "viewBox": "0 0 400 240", "elements": [{ "shape": "line", "x1": 20, "y1": 120, "x2": 380, "y2": 120, "stroke": "#536b55", "strokeWidth": 2 }, { "shape": "circle", "cx": 200, "cy": 120, "r": 8, "fill": "#536b55" }, { "shape": "text", "x": 208, "y": 110, "text": "A", "fill": "#303a32" }] }\n  ]\n}\nUse only markdown blocks and SVG elements line, circle, rect, path, text, polygon. SVG coordinates must fit viewBox; use simple paths and short labels. Omit SVG when unnecessary. Do not reveal the answer unless the learner explicitly asks; focus on interpreting terms, givens, goals, and a first step. Do not include HTML or arbitrary SVG attributes.` : ''
+  const explanationPrompt = current && isFarsi() ? explanationPromptFa(current, current.id, explainRequest.trim()) : current ? `You are a patient tutor. Help the learner understand this exact question without changing its meaning.\n\nEXAM: ${run?.exam.title ?? ''}\nSUBJECT: ${run?.exam.subject ?? ''}\nQUESTION DATA (authoritative JSON):\n${JSON.stringify(current, null, 2)}\n\nLEARNER REQUEST: ${explainRequest.trim() || 'Explain the question clearly and identify what it is asking.'}\n\nAvailable output tools: Markdown text, inline/display LaTeX, and a declarative 2D SVG drawing. Use a drawing only when it materially helps (geometry, graphs, diagrams); do not emit executable code, scripts, external URLs, or 3D. Return exactly one JSON object, no fences or extra prose, in this protocol:\n{\n  "protocol": "stillroom.explanation.v1",\n  "questionId": ${JSON.stringify(current.id)},\n  "title": "Brief heading",\n  "blocks": [\n    { "type": "markdown", "content": "Explanation using Markdown and delimited LaTeX" },\n    { "type": "svg", "title": "Diagram title", "viewBox": "0 0 400 240", "elements": [{ "shape": "line", "x1": 20, "y1": 120, "x2": 380, "y2": 120, "stroke": "#536b55", "strokeWidth": 2 }, { "shape": "circle", "cx": 200, "cy": 120, "r": 8, "fill": "#536b55" }, { "shape": "text", "x": 208, "y": 110, "text": "A", "fill": "#303a32" }] }\n  ]\n}\nUse only markdown blocks and SVG elements line, circle, rect, path, text, polygon. SVG coordinates must fit viewBox; use simple paths and short labels. Omit SVG when unnecessary. Do not reveal the answer unless the learner explicitly asks; focus on interpreting terms, givens, goals, and a first step. Do not include HTML or arbitrary SVG attributes.` : ''
   const copyExplanationPrompt = async () => { try { await navigator.clipboard.writeText(explanationPrompt) } catch { /* The prompt remains selectable in its preview. */ } setExplainCopied(true); window.setTimeout(() => setExplainCopied(false), 2200) }
   const answered = run ? answeredCount(run) : 0
   const resultSummary = [
@@ -549,8 +561,8 @@ export default function App() {
   const choicesHidden = !!current && isMultipleChoice && !committed && !!run?.exam.hideOptionsUntilWork && !run.revealedChoices.includes(current.id)
   const correctChoice = current?.choices.find(choice => choice.id === current.answer)
   const earned = current && run && committed && correct ? Math.max(0, (current.points ?? run.exam.pointsPerQuestion ?? 100) - current.hints.slice(0, run.hints[current.id] ?? 0).reduce((s, h) => s + h.cost, 0)) : 0
-  const choicesView = current && run && <div className="choices-list" role="group" aria-label="Answer choices">{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
-  const choiceReview = current?.choiceExplanations && current.choices.filter(choice => choice.id !== current.answer && current.choiceExplanations?.[choice.id]).map(choice => <div className="choice-review-row" key={choice.id}><div className="choice-review-label"><span>Wrong option {String.fromCharCode(65 + current.choices.indexOf(choice))}</span><Content className="wrong-choice-value" text={choice.text} /></div><Content className="choice-review-text" text={current.choiceExplanations?.[choice.id] ?? ''} /></div>)
+  const choicesView = current && run && <div className="choices-list" role="group" aria-label={tr("Answer choices")}>{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
+  const choiceReview = current?.choiceExplanations && current.choices.filter(choice => choice.id !== current.answer && current.choiceExplanations?.[choice.id]).map(choice => <div className="choice-review-row" key={choice.id}><div className="choice-review-label"><span>{tr("Wrong option")}{' '}{String.fromCharCode(65 + current.choices.indexOf(choice))}</span><Content className="wrong-choice-value" text={choice.text} /></div><Content className="choice-review-text" text={current.choiceExplanations?.[choice.id] ?? ''} /></div>)
   const questionMap = run && <><div className="question-map">{questionPages.items.map((question, pageIndex) => {
     const index = questionPages.offset + pageIndex
     const active = index === run.index
@@ -562,7 +574,7 @@ export default function App() {
       aria-current={active ? 'step' : undefined} aria-label={`Question ${index + 1}${question.topic ? `, ${question.topic}` : ''}${skipped ? ', skipped' : done ? ', answered' : ''}`}>
       <span className="map-num">{done && isCorrect ? <Check size={12} /> : String(index + 1)}</span>
       <span className="map-topic">{question.topic || `Question ${index + 1}`}</span>
-      <span className="map-state">{active ? 'Current' : skipped ? 'Skipped' : done ? 'Done' : ''}</span>
+      <span className="map-state">{active ? tr('Current') : skipped ? tr("Skipped") : done ? tr("Done") : ''}</span>
     </button>
   })}</div><Pagination {...questionPages} onChange={questionPages.setPage} label="Question map" /></>
   const hintsUsed = current && run ? run.hints[current.id] ?? 0 : 0
@@ -588,51 +600,52 @@ export default function App() {
   return <div className={`app-shell ${screen !== 'run' ? 'has-sidebar' : ''} ${screen === 'run' && !run?.studyGuideOpen ? 'session-open' : ''} ${focus && screen === 'run' ? 'focus-mode' : ''}`}>
     {celebration && <DailyCelebration key={celebration.key} subject={celebration.subject} />}
     <header className="topbar">
-      <button className="brand" onClick={goHome} aria-label="Stillroom home"><span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span></button>
+      <button className="brand" onClick={goHome} aria-label={tr("Stillroom home")}><span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span></button>
       <div className="topbar-right">
-        {screen === 'run' && !storageError && <span className="saved-state"><span />Autosaved</span>}
-        <div className="font-controls" role="group" aria-label="Reading size">
-          <button className="icon-button" title="Decrease font size" aria-label="Decrease font size" disabled={fontScale <= 0.9} onClick={() => setFontScale(size => Math.max(0.9, Math.round((size - 0.1) * 10) / 10))}><Minus size={14} /></button>
-          <button className="icon-button" title="Increase font size" aria-label="Increase font size" disabled={fontScale >= 1.2} onClick={() => setFontScale(size => Math.min(1.2, Math.round((size + 0.1) * 10) / 10))}><Plus size={14} /></button>
+        <label className="language-switch"><span className="sr-only">{tr('Language')}</span><select aria-label={tr('Language')} value={language} onChange={event => setLanguage(event.target.value === 'fa' ? 'fa' : 'en')}><option value="en">{tr("English")}</option><option value="fa">فارسی</option></select></label>
+        {screen === 'run' && !storageError && <span className="saved-state"><span />{tr("Autosaved")}</span>}
+        <div className="font-controls" role="group" aria-label={tr("Reading size")}>
+          <button className="icon-button" title={tr("Decrease font size")} aria-label={tr("Decrease font size")} disabled={fontScale <= 0.9} onClick={() => setFontScale(size => Math.max(0.9, Math.round((size - 0.1) * 10) / 10))}><Minus size={14} /></button>
+          <button className="icon-button" title={tr("Increase font size")} aria-label={tr("Increase font size")} disabled={fontScale >= 1.2} onClick={() => setFontScale(size => Math.min(1.2, Math.round((size + 0.1) * 10) / 10))}><Plus size={14} /></button>
         </div>
-        <button className="icon-button" title="Exam JSON format" aria-label="Exam JSON format" onClick={() => setJsonOpen(true)}><CircleHelp size={17} strokeWidth={1.7} /></button>
+        <button className="icon-button" title={tr("Exam JSON format")} aria-label={tr("Exam JSON format")} onClick={() => setJsonOpen(true)}><CircleHelp size={17} strokeWidth={1.7} /></button>
         <button className="icon-button theme-toggle" title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
         <div className="topbar-navigation">
           <MathToolbox />
-          <button className="secondary-button library-link" onClick={() => setScreen('library')}>Exams</button>
+          <button className="secondary-button library-link" onClick={() => setScreen('library')}>{tr("Exams")}</button>
         </div>
       </div>
     </header>
 
-    {screen !== 'run' && <aside className="app-sidebar" aria-label="Main navigation">
-      <button className="sidebar-brand" type="button" onClick={goHome} aria-label="Stillroom home">
+    {screen !== 'run' && <aside className="app-sidebar" aria-label={tr("Main navigation")}>
+      <button className="sidebar-brand" type="button" onClick={goHome} aria-label={tr("Stillroom home")}>
         <span className="brand-icon" aria-hidden="true" /><span className="brand-name">stillroom<span className="brand-period">.</span></span>
       </button>
-      <div className="sidebar-heading"><span>YOUR STUDY DESK</span><small>Choose a space</small></div>
+      <div className="sidebar-heading"><span>{tr("YOUR STUDY DESK")}</span><small>{tr("Choose a space")}</small></div>
       <nav className="sidebar-nav">
-        <Link aria-current={screen === 'welcome' ? 'page' : undefined} to="/study"><BookOpen size={17} /><span>Study</span></Link>
-        <Link aria-current={screen === 'library' || screen === 'results' ? 'page' : undefined} to="/exams"><Layers2 size={17} /><span>Exams</span></Link>
-        <Link aria-current={screen === 'lectures' || screen === 'lecture' ? 'page' : undefined} to="/lectures"><BookOpen size={17} /><span>Lectures</span></Link>
-        <Link className="sidebar-daily" aria-current={screen === 'daily' ? 'page' : undefined} to="/daily"><CalendarCheck2 size={17} /><span>Question of the Day</span>{todaysTasks.length > 0 && <small>{doneToday}/{todaysTasks.length}</small>}</Link>
-        <Link aria-current={screen === 'feynman' ? 'page' : undefined} to="/feynman"><Mic size={17} /><span>Feynman technique</span></Link>
-        <Link aria-current={screen === 'mistakes' ? 'page' : undefined} to="/mistakes"><X size={17} /><span>Incorrect answers</span></Link>
-        <Link aria-current={screen === 'statistics' ? 'page' : undefined} to="/statistics"><CheckCheck size={17} /><span>Progress</span></Link>
-        <Link aria-current={screen === 'backup' ? 'page' : undefined} to="/backup"><Archive size={17} /><span>Workspace backup</span></Link>
+        <Link aria-current={screen === 'welcome' ? 'page' : undefined} to="/study"><BookOpen size={17} /><span>{tr("Study")}</span></Link>
+        <Link aria-current={screen === 'library' || screen === 'results' ? 'page' : undefined} to="/exams"><Layers2 size={17} /><span>{tr("Exams")}</span></Link>
+        <Link aria-current={screen === 'lectures' || screen === 'lecture' ? 'page' : undefined} to="/lectures"><BookOpen size={17} /><span>{tr("Lectures")}</span></Link>
+        <Link className="sidebar-daily" aria-current={screen === 'daily' ? 'page' : undefined} to="/daily"><CalendarCheck2 size={17} /><span>{tr("Question of the Day")}</span>{todaysTasks.length > 0 && <small>{doneToday}/{todaysTasks.length}</small>}</Link>
+        <Link aria-current={screen === 'feynman' ? 'page' : undefined} to="/feynman"><Mic size={17} /><span>{tr("Feynman technique")}</span></Link>
+        <Link aria-current={screen === 'mistakes' ? 'page' : undefined} to="/mistakes"><X size={17} /><span>{tr("Incorrect answers")}</span></Link>
+        <Link aria-current={screen === 'statistics' ? 'page' : undefined} to="/statistics"><CheckCheck size={17} /><span>{tr("Progress")}</span></Link>
+        <Link aria-current={screen === 'backup' ? 'page' : undefined} to="/backup"><Archive size={17} /><span>{tr("Workspace backup")}</span></Link>
       </nav>
-      {dailySubjects.length > 0 && <div className="sidebar-daily-status"><b>{doneToday} of {todaysTasks.length}</b><span>daily questions done</span></div>}
+      {dailySubjects.length > 0 && <div className="sidebar-daily-status"><b>{doneToday} {' '}{tr("of")}{' '}{todaysTasks.length}</b><span>{tr("daily questions done")}</span></div>}
     </aside>}
 
-    {storageError && <p role="alert" className="storage-alert">{storageError}</p>}
-    {(screen === 'lectures' || screen === 'lecture') && lectureStorageError && <p role="alert" className="storage-alert">{lectureStorageError}</p>}
+    {storageError && <p role="alert" className="storage-alert">{tr(storageError)}</p>}
+    {(screen === 'lectures' || screen === 'lecture') && lectureStorageError && <p role="alert" className="storage-alert">{tr(lectureStorageError)}</p>}
     {updateAvailable && <div className="app-update">
       <p role="status">{updateError || 'A Stillroom update is ready.'}</p>
-      <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
+      <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : tr("Update and reopen")}</button>
     </div>}
     {screen === 'feynman' && (!routeId || feynmanSessions.some(item => item.id === routeId)) && <Feynman key={routeId ?? 'list'} sessionId={routeId} onOpen={id => navigate(id ? itemPath('feynman', id) : '/feynman')} sessions={feynmanSessions} onBack={goHome} onSave={session => {
       setFeynmanSessions(items => [session, ...items.filter(item => item.id !== session.id)])
       void saveFeynmanSession(session).then(() => setStorageError('')).catch(() => setStorageError('Feynman session could not be saved. Check browser storage.'))
     }} />}
-    {ready && (screen === 'notfound' || (routeId && ((screen === 'run' || screen === 'results') && run?.id !== routeId && !library.some(item => item.id === routeId) || screen === 'lecture' && lectureSession?.id !== routeId && !lectureSessions.some(item => item.id === routeId) || screen === 'feynman' && !feynmanSessions.some(item => item.id === routeId)))) && <main className="exam-library"><h1>Page not found</h1><p>This page or saved session is not available in this browser.</p><button className="secondary-button" onClick={goHome}>Go to Study</button></main>}
+    {ready && (screen === 'notfound' || (routeId && ((screen === 'run' || screen === 'results') && run?.id !== routeId && !library.some(item => item.id === routeId) || screen === 'lecture' && lectureSession?.id !== routeId && !lectureSessions.some(item => item.id === routeId) || screen === 'feynman' && !feynmanSessions.some(item => item.id === routeId)))) && <main className="exam-library"><h1>{tr("Page not found")}</h1><p>{tr("This page or saved session is not available in this browser.")}</p><button className="secondary-button" onClick={goHome}>{tr("Go to Study")}</button></main>}
     {screen === 'mistakes' && <MistakesPage history={history} ready={ready} onBack={goHome} onImport={openImport} />}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
     {screen === 'daily' && <DailyQuestions subjects={dailySubjects} questions={dailyQuestions} attempts={dailyAttempts} today={today}
@@ -648,7 +661,7 @@ export default function App() {
       }} />}
     {screen === 'backup' && <WorkspaceBackup
       ready={ready}
-      backLabel={backupFrom === 'library' ? 'Exams' : 'Study'}
+      backLabel={backupFrom === 'library' ? tr("Exams") : tr("Study")}
       onBack={() => setScreen(backupFrom)}
       onRestored={({ attempts, lectures, dailySubjects, dailyQuestions, feynmanSessions }) => {
         setLibrary(attempts)
@@ -662,166 +675,166 @@ export default function App() {
     />}
     {screen === 'lectures' && <LectureSetup
       sessions={lectureSessions}
-      onSample={() => startLecture(demoLecture)}
+      onSample={() => startLecture(isFarsi() ? demoLectureFarsi : demoLecture)}
       onFarsiSample={() => startLecture(demoLectureFarsi)}
       onImport={openImport}
       onBack={goHome}
     />}
     {screen === 'lecture' && lectureSession && lectureSession.id === routeId && <LectureRoom key={lectureSession.id} session={lectureSession} onChange={updateLecture} onLeave={openLectures} />}
     {screen === 'library' && <main className="exam-library">
-      <button className="back-link" onClick={goHome}><ArrowLeft size={15} /> Home</button>
-      <h1>Your exams</h1>
+      <button className="back-link" onClick={goHome}><ArrowLeft size={15} /> {' '}{tr("Home")}</button>
+      <h1>{tr("Your exams")}</h1>
       <div className="library-tools">
-      <button className="primary-button" onClick={() => { setPromptKind('exam'); setPromptOpen(true) }}>Build an exam prompt</button>
-      <button className="secondary-button" disabled={!ready} onClick={openImport}>Import JSON</button>
-      <button className="secondary-button" onClick={() => setScreen('statistics')}>Topic statistics</button>
-      <button className="secondary-button" onClick={() => openBackup('library')}>Workspace backup</button>
+      <button className="primary-button" onClick={() => { setPromptKind('exam'); setPromptOpen(true) }}>{tr("Build an exam prompt")}</button>
+      <button className="secondary-button" disabled={!ready} onClick={openImport}>{tr("Import JSON")}</button>
+      <button className="secondary-button" onClick={() => setScreen('statistics')}>{tr("Topic statistics")}</button>
+      <button className="secondary-button" onClick={() => openBackup('library')}>{tr("Workspace backup")}</button>
       </div>
-      {library.length > 0 && <div className="choice-switch library-filters" role="group" aria-label="Filter exams">
-        <button aria-pressed={examFilter === 'all'} onClick={() => { setExamFilter('all'); attemptPages.setPage(1) }}>All</button>
-        <button aria-pressed={examFilter === 'in-progress'} onClick={() => { setExamFilter('in-progress'); attemptPages.setPage(1) }}>In progress</button>
-        <button aria-pressed={examFilter === 'completed'} onClick={() => { setExamFilter('completed'); attemptPages.setPage(1) }}>Completed</button>
+      {library.length > 0 && <div className="choice-switch library-filters" role="group" aria-label={tr("Filter exams")}>
+        <button aria-pressed={examFilter === 'all'} onClick={() => { setExamFilter('all'); attemptPages.setPage(1) }}>{tr("All")}</button>
+        <button aria-pressed={examFilter === 'in-progress'} onClick={() => { setExamFilter('in-progress'); attemptPages.setPage(1) }}>{tr("In progress")}</button>
+        <button aria-pressed={examFilter === 'completed'} onClick={() => { setExamFilter('completed'); attemptPages.setPage(1) }}>{tr("Completed")}</button>
       </div>}
-      {visibleAttempts.length === 0 && <p role="status">{!ready ? 'Loading exams...' : examFilter === 'in-progress' ? 'No exams in progress.' : examFilter === 'completed' ? 'No completed exams yet.' : 'Your exams will appear here when you start practicing.'}</p>}
+      {visibleAttempts.length === 0 && <p role="status">{!ready ? tr("Loading exams...") : examFilter === 'in-progress' ? tr("No exams in progress.") : examFilter === 'completed' ? tr("No completed exams yet.") : tr("Your exams will appear here when you start practicing.")}</p>}
       {attemptPages.items.map(item => <article key={item.id}>
         <h2>{item.exam.title}</h2>
-        <p className="attempt-meta">{item.completed ? 'Completed' : 'In progress'} | {answeredCount(item)} of {item.exam.questions.length} answered | {new Date(item.updated).toLocaleDateString()}</p>
-        <details><summary>Review answers</summary><AnswerHistory history={questionHistory([item])} /></details>
-        {item.completed && <Link className="secondary-button session-link" to={`${itemPath('exam', item.id)}/results`}>View results</Link>}
-        {item.completed ? <button className="secondary-button" onClick={() => startWith(item.exam, item.mode, item.review, item.daily)}>Practice again</button> : <Link className="secondary-button session-link" to={itemPath('exam', item.id)}>Resume attempt</Link>}
+        <p className="attempt-meta">{item.completed ? tr("Completed") : tr("In progress")} | {answeredCount(item)} {' '}{tr("of")}{' '}{item.exam.questions.length} {' '}{tr("answered |")}{' '}{new Date(item.updated).toLocaleDateString()}</p>
+        <details><summary>{tr("Review answers")}</summary><AnswerHistory history={questionHistory([item])} /></details>
+        {item.completed && <Link className="secondary-button session-link" to={`${itemPath('exam', item.id)}/results`}>{tr("View results")}</Link>}
+        {item.completed ? <button className="secondary-button" onClick={() => startWith(item.exam, item.mode, item.review, item.daily)}>{tr("Practice again")}</button> : <Link className="secondary-button session-link" to={itemPath('exam', item.id)}>{tr("Resume attempt")}</Link>}
       </article>)}
       <Pagination {...attemptPages} onChange={attemptPages.setPage} label="Exams" />
     </main>}
     {screen === 'welcome' && ready && <main className="study-home">
-      <h1>Study</h1>
+      <h1>{tr("Study")}</h1>
       <section className="home-new-exam">
-        <h2>New study session</h2>
+        <h2>{tr("New study session")}</h2>
         <div className="home-new-actions">
-          <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>Build a prompt</button>
-          <button className="secondary-button" onClick={openImport}>Import JSON</button>
-          <button className="back-link sample-link" onClick={() => startWith(demoExam, mode)}>Try the sample exam</button>
+          <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>{tr("Build a prompt")}</button>
+          <button className="secondary-button" onClick={openImport}>{tr("Import JSON")}</button>
+          <button className="back-link sample-link" onClick={() => startWith(sampleExam, mode)}>{tr("Try the sample exam")}</button>
         </div>
         <details className="home-options">
-          <summary>Session options</summary>
-          <div className="choice-switch" role="group" aria-label="Exam mode">
-            <button aria-pressed={mode === 'washback'} onClick={() => setMode('washback')}>Washback</button>
-            <button aria-pressed={mode === 'feedback'} onClick={() => setMode('feedback')}>Feedback</button>
+          <summary>{tr("Session options")}</summary>
+          <div className="choice-switch" role="group" aria-label={tr("Exam mode")}>
+            <button aria-pressed={mode === 'washback'} onClick={() => setMode('washback')}>{tr("Washback")}</button>
+            <button aria-pressed={mode === 'feedback'} onClick={() => setMode('feedback')}>{tr("Feedback")}</button>
           </div>
-          <p>{mode === 'washback' ? 'Submit each answer to see its explanation. Hints cost points.' : 'Check answers as you go and move between questions freely.'}</p>
-          {pendingExam && <div className="home-new-actions"><button className="secondary-button" onClick={() => startWith(pendingExam.exam, mode)}>Start a fresh attempt</button></div>}
+          <p>{mode === 'washback' ? tr("Submit each answer to see its explanation. Hints cost points.") : tr("Check answers as you go and move between questions freely.")}</p>
+          {pendingExam && <div className="home-new-actions"><button className="secondary-button" onClick={() => startWith(pendingExam.exam, mode)}>{tr("Start a fresh attempt")}</button></div>}
         </details>
       </section>
       <div className="home-sessions">
         <section className="home-session">
-          <div><h2>Question of the Day</h2><p>{todaysTasks.length ? `${doneToday} of ${todaysTasks.length} done today` : 'Set up one daily question per subject.'}</p></div>
-          <button className="secondary-button" onClick={openDaily}>Open daily questions <ArrowRight size={16} /></button>
+          <div><h2>{tr("Question of the Day")}</h2><p>{todaysTasks.length ? `${doneToday} of ${todaysTasks.length} done today` : tr("Set up one daily question per subject.")}</p></div>
+          <button className="secondary-button" onClick={openDaily}>{tr("Open daily questions")}{' '}<ArrowRight size={16} /></button>
         </section>
         {pendingExam && <section className="home-session">
-          <div><h2>{pendingExam.exam.title}</h2><p>{answeredCount(pendingExam)} of {pendingExam.exam.questions.length} answered</p></div>
-          <button className="primary-button" onClick={() => resumeAttempt(pendingExam)}>Continue session <ArrowRight size={16} /></button>
+          <div><h2>{pendingExam.exam.title}</h2><p>{answeredCount(pendingExam)} {' '}{tr("of")}{' '}{pendingExam.exam.questions.length} {' '}{tr("answered")}</p></div>
+          <button className="primary-button" onClick={() => resumeAttempt(pendingExam)}>{tr("Continue session")}{' '}<ArrowRight size={16} /></button>
         </section>}
         <section className="home-session">
-          <div><h2>Question review</h2><p>{pendingReview
-            ? `${answeredCount(pendingReview)} of ${pendingReview.exam.questions.length} answered`
-            : reviewCount ? 'Retry questions from past sessions.' : 'Questions you miss, skip, or use hints on will appear here.'}</p></div>
+          <div><h2>{tr("Question review")}</h2><p>{pendingReview
+            ? isFarsi() ? `${answeredCount(pendingReview)} از ${pendingReview.exam.questions.length} پاسخ داده شده` : `${answeredCount(pendingReview)} of ${pendingReview.exam.questions.length} answered`
+            : reviewCount ? tr("Retry questions from past sessions.") : tr("Questions you miss, skip, or use hints on will appear here.")}</p></div>
           <button className={pendingExam || (!pendingReview && !reviewCount) ? 'secondary-button' : 'primary-button'} disabled={!pendingReview && !reviewCount} onClick={() => {
             if (pendingReview) resumeAttempt(pendingReview)
             else if (review && reviewCount) startWith(review.exam, review.exam.mode, review.previous)
-          }}>{pendingReview ? 'Continue review' : reviewLabel(reviewCount || reviewLimit)} <ArrowRight size={16} /></button>
+          }}>{pendingReview ? tr("Continue review") : reviewLabel(reviewCount || reviewLimit)} <ArrowRight size={16} /></button>
         </section>
       </div>
-      <button className="back-link workspace-backup-link" onClick={() => openBackup('welcome')}>Workspace backup</button>
+      <button className="back-link workspace-backup-link" onClick={() => openBackup('welcome')}>{tr("Workspace backup")}</button>
     </main>}
 
-    {screen === 'run' && run?.id === routeId && current && <main className="run-page"><div className="run-heading"><button className="back-link" onClick={run.daily ? openDaily : goHome}><ArrowLeft size={15} /> Leave session</button><div className="run-title-wrap"><span className="run-subject">{run.exam.subject || 'Independent study'} <span aria-hidden="true">|</span> {run.mode === 'washback' ? 'Washback' : 'Feedback'}</span><h1>{run.exam.title}</h1></div><div className="run-heading-right"><div className="score-chip"><span>POINTS</span><b>{score(run)}<i> / {maxScore}</i></b></div><button className={`focus-button ${focus ? 'selected' : ''}`} onClick={() => setFocus(f => !f)}><Focus size={15} /> {focus ? 'Exit focus' : 'Focus mode'}</button></div></div>
-      {run.studyGuideOpen && <section className="study-guide-panel"><h2>Study notes</h2>{run.exam.studyGuide && <Content className="study-guide-content" text={run.exam.studyGuide} />}{run.exam.readingReferences?.length ? <div><h3>Suggested reading</h3><ul>{run.exam.readingReferences.map((item, i) => <li key={i}><Content text={item} /></li>)}</ul></div> : null}<button className="primary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:false}))}>Go to questions <ArrowRight size={15}/></button></section>}<div className="run-guide-toggle" style={{display:run.exam.studyGuide || run.exam.readingReferences?.length ? undefined : "none"}}><button className="secondary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:true}))}>Study notes and reading</button></div><div className="run-layout" style={{display:run.studyGuideOpen?"none":undefined}}><aside className="study-rail"><div className="rail-section rail-progress"><div className="rail-label">Answered <span>{answered} / {run.exam.questions.length}</span></div><div className="progress-track"><i style={{ width: `${answered / run.exam.questions.length * 100}%` }} /></div>{questionMap}</div>
-        <div className="rail-section rail-tools"><div className="rail-label">SESSION</div><div className="clock"><Clock3 size={14} /><span>{fmtTime(run.seconds)}</span><button title={run.paused ? 'Resume timer' : 'Pause timer'} onClick={() => updateRun(r => ({ ...r, paused: !r.paused }))}>{run.paused ? <Play size={13} /> : <Pause size={13} />}</button></div></div>
-        <div className="rail-bottom"><button className="finish-link" onClick={() => setConfirmFinish(true)}>Finish session <ArrowRight size={14} /></button></div></aside>
+    {screen === 'run' && run?.id === routeId && current && <main className="run-page"><div className="run-heading"><button className="back-link" onClick={run.daily ? openDaily : goHome}><ArrowLeft size={15} /> {' '}{tr("Leave session")}</button><div className="run-title-wrap"><span className="run-subject">{run.exam.subject || 'Independent study'} <span aria-hidden="true">|</span> {run.mode === 'washback' ? tr("Washback") : tr("Feedback")}</span><h1>{run.exam.title}</h1></div><div className="run-heading-right"><div className="score-chip"><span>{tr("POINTS")}</span><b>{score(run)}<i> / {maxScore}</i></b></div><button className={`focus-button ${focus ? 'selected' : ''}`} onClick={() => setFocus(f => !f)}><Focus size={15} /> {focus ? tr("Exit focus") : tr("Focus mode")}</button></div></div>
+      {run.studyGuideOpen && <section className="study-guide-panel"><h2>{tr("Study notes")}</h2>{run.exam.studyGuide && <Content className="study-guide-content" text={run.exam.studyGuide} />}{run.exam.readingReferences?.length ? <div><h3>{tr("Suggested reading")}</h3><ul>{run.exam.readingReferences.map((item, i) => <li key={i}><Content text={item} /></li>)}</ul></div> : null}<button className="primary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:false}))}>{tr("Go to questions")}{' '}<ArrowRight size={15}/></button></section>}<div className="run-guide-toggle" style={{display:run.exam.studyGuide || run.exam.readingReferences?.length ? undefined : "none"}}><button className="secondary-button" onClick={() => updateRun(r => ({...r, studyGuideOpen:true}))}>{tr("Study notes and reading")}</button></div><div className="run-layout" style={{display:run.studyGuideOpen?"none":undefined}}><aside className="study-rail"><div className="rail-section rail-progress"><div className="rail-label">{tr("Answered")}{' '}<span>{answered} / {run.exam.questions.length}</span></div><div className="progress-track"><i style={{ width: `${answered / run.exam.questions.length * 100}%` }} /></div>{questionMap}</div>
+        <div className="rail-section rail-tools"><div className="rail-label">{tr("SESSION")}</div><div className="clock"><Clock3 size={14} /><span>{fmtTime(run.seconds)}</span><button title={run.paused ? tr("Resume timer") : tr("Pause timer")} onClick={() => updateRun(r => ({ ...r, paused: !r.paused }))}>{run.paused ? <Play size={13} /> : <Pause size={13} />}</button></div></div>
+        <div className="rail-bottom"><button className="finish-link" onClick={() => setConfirmFinish(true)}>{tr("Finish session")}{' '}<ArrowRight size={14} /></button></div></aside>
         <section className="question-stage" key={current.id} ref={questionStageRef} tabIndex={-1} aria-label={`Question ${run.index + 1}`}>
-          <div className="question-topline"><div className="question-number">Question <b>{run.index + 1}</b><span> / {run.exam.questions.length}</span></div><div className="question-tags"><span className="topic-tag">{{'multiple-choice':'Multiple choice','short-answer':'Short answer','free-response':'Written response','proof':'Proof'}[questionType(current)]}</span>{current.topic && <span className="topic-tag">{current.topic}</span>}{current.difficulty && <span className={`difficulty ${current.difficulty}`}>{current.difficulty}</span>}</div></div>
+          <div className="question-topline"><div className="question-number">{tr("Question")}{' '}<b>{run.index + 1}</b><span> / {run.exam.questions.length}</span></div><div className="question-tags"><span className="topic-tag">{tr({'multiple-choice':'Multiple choice','short-answer':'Short answer','free-response':'Written response','proof':'Proof'}[questionType(current)])}</span>{current.topic && <span className="topic-tag">{current.topic}</span>}{current.difficulty && <span className={`difficulty ${current.difficulty}`}>{current.difficulty}</span>}</div></div>
           <div className="question-body"><Content className="question-prompt" text={current.prompt} />
-          <div className="explain-more"><button className="secondary-button" onClick={() => { setExplainRequest(''); setExplainOpen(true) }}><CircleHelp size={14} /> {run.explanations?.[current.id] ? 'Ask for another explanation' : 'Explain more'}</button>{run.explanations?.[current.id] && <section className={`saved-explanation ${explanationExpanded ? 'expanded' : ''}`}><button className="saved-explanation-toggle" aria-expanded={explanationExpanded} onClick={() => setExplanationExpanded(value => !value)}><span><b>Question explanation</b><small>{explanationExpanded ? 'Hide explanation' : 'Show saved explanation'}</small></span><ChevronDown size={18} aria-hidden="true" /></button><div className="saved-explanation-content" hidden={!explanationExpanded}><ExplanationDocument raw={run.explanations[current.id]} questionId={current.id} /></div></section>}</div>
+          <div className="explain-more"><button className="secondary-button" onClick={() => { setExplainRequest(''); setExplainOpen(true) }}><CircleHelp size={14} /> {run.explanations?.[current.id] ? tr("Ask for another explanation") : tr("Explain more")}</button>{run.explanations?.[current.id] && <section className={`saved-explanation ${explanationExpanded ? 'expanded' : ''}`}><button className="saved-explanation-toggle" aria-expanded={explanationExpanded} onClick={() => setExplanationExpanded(value => !value)}><span><b>{tr("Question explanation")}</b><small>{explanationExpanded ? tr("Hide explanation") : tr("Show saved explanation")}</small></span><ChevronDown size={18} aria-hidden="true" /></button><div className="saved-explanation-content" hidden={!explanationExpanded}><ExplanationDocument raw={run.explanations[current.id]} questionId={current.id} /></div></section>}</div>
           {isMultipleChoice ? choicesHidden ? <section className="written-response">
-            <label htmlFor={`work-${current.id}`}>Your work</label>
-            <small className="response-guidance">Write a result before revealing the answer choices.</small>
+            <label htmlFor={`work-${current.id}`}>{tr("Your work")}</label>
+            <small className="response-guidance">{tr("Write a result before revealing the answer choices.")}</small>
             <textarea id={`work-${current.id}`} value={run.work[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: e.target.value } }))} />
           </section> : <>
             {choicesView}
             <section className="written-response choice-notes">
-              <label htmlFor={`notes-${current.id}`}>Notes or working (optional)</label>
-              <textarea id={`notes-${current.id}`} value={run.work[current.id] ?? ''} onChange={event => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: event.target.value } }))} placeholder="Write your reasoning or notes here" />
+              <label htmlFor={`notes-${current.id}`}>{tr("Notes or working (optional)")}</label>
+              <textarea id={`notes-${current.id}`} value={run.work[current.id] ?? ''} onChange={event => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: event.target.value } }))} placeholder={tr("Write your reasoning or notes here")} />
             </section>
           </> : !committed && <section className={`written-response written-${questionType(current)}`}>
-            <label htmlFor={`response-${current.id}`}>Your {questionType(current) === 'proof' ? 'proof' : 'answer'}</label>
+            <label htmlFor={`response-${current.id}`}>{tr("Your")}{' '}{questionType(current) === 'proof' ? 'proof' : 'answer'}</label>
             <textarea id={`response-${current.id}`} value={run.responses[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, responses: { ...r.responses, [current.id]: e.target.value } }))} />
           </section>}
           {run.mode === 'washback' && (hintsUsed > 0 || (!committed && nextHint)) && <div className="session-hints">
-            <div aria-live="polite">{hintsUsed > 0 && <ol aria-label="Revealed hints">
+            <div aria-live="polite">{hintsUsed > 0 && <ol aria-label={tr("Revealed hints")}>
               {current.hints.slice(0, hintsUsed).map((hint, index) => <li key={index}>
                 <b>{hint.label || `Hint ${index + 1}`}</b><Content text={hint.text} />
               </li>)}
             </ol>}</div>
             {!committed && nextHint && <button className="secondary-button" onClick={() => updateRun(r =>
               (r.hints[current.id] ?? 0) === hintsUsed ? { ...r, hints: { ...r.hints, [current.id]: hintsUsed + 1 } } : r
-            )}><Lightbulb size={15} /> {hintsUsed ? 'Show next hint' : 'Show hint'} ({nextHint.cost} {nextHint.cost === 1 ? 'point' : 'points'})</button>}
+            )}><Lightbulb size={15} /> {hintsUsed ? tr("Show next hint") : tr("Show hint")} ({nextHint.cost} {nextHint.cost === 1 ? 'point' : tr("points")})</button>}
           </div>}
-          {committed && <div ref={answerReviewRef} tabIndex={-1} role="region" aria-label="Answer review" className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}>
+          {committed && <div ref={answerReviewRef} tabIndex={-1} role="region" aria-label={tr("Answer review")} className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}>
             {isMultipleChoice ? <>
-              <div className="review-heading">{correct ? <><CheckCheck size={16} /> Correct ({earned} points)</> : <><X size={15} /> {selected ? 'Incorrect' : 'Skipped'}</>}</div>
-              <div className="review-answer"><span>Correct answer</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>
+              <div className="review-heading">{correct ? <><CheckCheck size={16} /> {' '}{tr("Correct (")}{earned} {' '}{tr("points)")}</> : <><X size={15} /> {selected ? tr("Incorrect") : tr("Skipped")}</>}</div>
+              <div className="review-answer"><span>{tr("Correct answer")}</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>
             </> : <>
               <AnswerComparison response={run.responses[current.id] ?? ''} model={current.expectedAnswer ?? ''} proof={questionType(current) === 'proof'} />
               {current.rubric && <div className="rubric-review">
-                <b>Grading rubric</b><Content className="explanation-rich" text={current.rubric} />
-                <div className="self-grade" role="group" aria-label="Self-check">
-                  <button aria-pressed={run.selfGrades[current.id] === 'met'} className={run.selfGrades[current.id] === 'met' ? 'selected' : ''} onClick={() => updateRun(r => ({ ...r, selfGrades: { ...r.selfGrades, [current.id]: 'met' } }))}>I met the rubric</button>
-                  <button aria-pressed={run.selfGrades[current.id] === 'review'} className={run.selfGrades[current.id] === 'review' ? 'selected' : ''} onClick={() => updateRun(r => ({ ...r, selfGrades: { ...r.selfGrades, [current.id]: 'review' } }))}>Needs more work</button>
-                  {correct && <span>{earned} points</span>}
+                <b>{tr("Grading rubric")}</b><Content className="explanation-rich" text={current.rubric} />
+                <div className="self-grade" role="group" aria-label={tr("Self-check")}>
+                  <button aria-pressed={run.selfGrades[current.id] === 'met'} className={run.selfGrades[current.id] === 'met' ? 'selected' : ''} onClick={() => updateRun(r => ({ ...r, selfGrades: { ...r.selfGrades, [current.id]: 'met' } }))}>{tr("I met the rubric")}</button>
+                  <button aria-pressed={run.selfGrades[current.id] === 'review'} className={run.selfGrades[current.id] === 'review' ? 'selected' : ''} onClick={() => updateRun(r => ({ ...r, selfGrades: { ...r.selfGrades, [current.id]: 'review' } }))}>{tr("Needs more work")}</button>
+                  {correct && <span>{earned} {' '}{tr("points")}</span>}
                 </div>
               </div>}
             </>}
             {current.explanation && <Content className="explanation-rich" text={current.explanation} />}
-            {choiceReview && <div className="choice-review"><h3>Why the other choices are wrong</h3>{choiceReview}</div>}
+            {choiceReview && <div className="choice-review"><h3>{tr("Why the other choices are wrong")}</h3>{choiceReview}</div>}
           </div>}
-          {run.mode === 'feedback' && isMultipleChoice && selected && !committed && <div className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}><div className="review-heading">{correct ? <><CheckCheck size={16} /> Correct</> : <><X size={15} /> Take another look</>}</div><div className="review-answer"><span>Correct answer</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>{current.explanation && <Content className="explanation-rich" text={current.explanation} />}{choiceReview && <div className="choice-review"><h3>Why the other choices are wrong</h3>{choiceReview}</div>}</div>}
-          {typeof previousReview?.answer === 'string' && previousReview.answer.trim() && <div className="work-note"><span>Previous answer</span><Content className="work-note-content" text={previousReview.answer} /></div>}
-          {typeof previousReview?.work === 'string' && previousReview.work.trim() && <div className="work-note"><span>Previous work</span><Content className="work-note-content" text={previousReview.work} /></div>}
+          {run.mode === 'feedback' && isMultipleChoice && selected && !committed && <div className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}><div className="review-heading">{correct ? <><CheckCheck size={16} /> {' '}{tr("Correct")}</> : <><X size={15} /> {' '}{tr("Take another look")}</>}</div><div className="review-answer"><span>{tr("Correct answer")}</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>{current.explanation && <Content className="explanation-rich" text={current.explanation} />}{choiceReview && <div className="choice-review"><h3>{tr("Why the other choices are wrong")}</h3>{choiceReview}</div>}</div>}
+          {typeof previousReview?.answer === 'string' && previousReview.answer.trim() && <div className="work-note"><span>{tr("Previous answer")}</span><Content className="work-note-content" text={previousReview.answer} /></div>}
+          {typeof previousReview?.work === 'string' && previousReview.work.trim() && <div className="work-note"><span>{tr("Previous work")}</span><Content className="work-note-content" text={previousReview.work} /></div>}
           </div>
           <div className="question-footer">
             <button className="secondary-button mobile-question-count" aria-haspopup="dialog" onClick={() => questionMapRef.current?.showModal()} aria-label={`Open question map, question ${run.index + 1} of ${run.exam.questions.length}`}>
-              {run.index + 1} of {run.exam.questions.length}
+              {run.index + 1} {' '}{tr("of")}{' '}{run.exam.questions.length}
             </button>
             <div className="question-actions">
-              {isMultipleChoice && !committed && (run.mode === 'washback' || choicesHidden) && <button className="action-button text-action" onClick={() => run.mode === 'washback' ? submit(current, true) : advance()}>Skip</button>}
-              {mainAction && <button className="action-button primary" disabled={mainAction.disabled} onClick={mainAction.onClick}>{mainAction.label} <ArrowRight size={15} /></button>}
+              {isMultipleChoice && !committed && (run.mode === 'washback' || choicesHidden) && <button className="action-button text-action" onClick={() => run.mode === 'washback' ? submit(current, true) : advance()}>{tr("Skip")}</button>}
+              {mainAction && <button className="action-button primary" disabled={mainAction.disabled} onClick={mainAction.onClick}>{tr(mainAction.label)} <ArrowRight size={15} /></button>}
             </div>
           </div>
         </section>
       </div>
       <dialog className="question-map-dialog" ref={questionMapRef} aria-labelledby="question-map-title">
         <div className="question-map-heading">
-          <h2 id="question-map-title">Questions</h2>
-          <button className="icon-button" aria-label="Close question map" onClick={() => questionMapRef.current?.close()}><X size={17} /></button>
+          <h2 id="question-map-title">{tr("Questions")}</h2>
+          <button className="icon-button" aria-label={tr("Close question map")} onClick={() => questionMapRef.current?.close()}><X size={17} /></button>
         </div>
         {questionMap}
-        <button className="secondary-button" onClick={() => { questionMapRef.current?.close(); setConfirmFinish(true) }}>Finish session</button>
+        <button className="secondary-button" onClick={() => { questionMapRef.current?.close(); setConfirmFinish(true) }}>{tr("Finish session")}</button>
       </dialog>
     </main>}
 
     {screen === 'results' && run && run.id === routeId && <main className="results-page">
-      <h1>Session results</h1>
+      <h1>{tr("Session results")}</h1>
       <p className="result-subtitle">{run.exam.title} | {fmtTime(run.seconds)}</p>
       <div className="result-score">
-        <span>Score</span><b>{score(run)}<i> / {maxScore}</i></b>
+        <span>{tr("Score")}</span><b>{score(run)}<i> / {maxScore}</i></b>
         <div className="result-bar"><i style={{ width: `${maxScore ? score(run) / maxScore * 100 : 0}%` }} /></div>
-        <small>{resultHistory.filter(entry => entry.outcome === 'correct').length} of {run.exam.questions.length} correct</small>
-        {resultSummary.some(([count]) => count > 0) && <p className="result-breakdown">{resultSummary.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(', ')}</p>}
+        <small>{resultHistory.filter(entry => entry.outcome === 'correct').length} {' '}{tr("of")}{' '}{run.exam.questions.length} {' '}{tr("correct")}</small>
+        {resultSummary.some(([count]) => count > 0) && <p className="result-breakdown">{resultSummary.filter(([count]) => count > 0).map(([count, label]) => `${count} ${tr(label)}`).join(isFarsi() ? '، ' : ', ')}</p>}
       </div>
       <ResultDetails key={run.id} run={run} history={resultHistory} onImport={openImport} />
       <div className="result-actions">
         {resultReview && resultReviewCount > 0 && <button className="primary-button" onClick={() => startWith(resultReview.exam, resultReview.exam.mode, resultReview.previous)}>{reviewLabel(resultReviewCount)} <ArrowRight size={16} /></button>}
-        <button className={resultReviewCount ? 'secondary-button' : 'primary-button'} onClick={() => startWith(run.exam, run.mode, run.review, run.daily)}><RotateCcw size={15} /> Try this set again</button>
-        <button className="secondary-button" onClick={run.daily ? openDaily : goHome}>{run.daily ? 'Question of the Day' : 'Home'}</button>
+        <button className={resultReviewCount ? 'secondary-button' : 'primary-button'} onClick={() => startWith(run.exam, run.mode, run.review, run.daily)}><RotateCcw size={15} /> {' '}{tr("Try this set again")}</button>
+        <button className="secondary-button" onClick={run.daily ? openDaily : goHome}>{run.daily ? tr("Question of the Day") : tr("Home")}</button>
       </div>
     </main>}
 
@@ -831,11 +844,11 @@ export default function App() {
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) event.currentTarget.close()
     }}>
       <div className="modal-heading">
-        <h2 id="import-title">{screen === 'lectures' ? 'Import a lecture' : 'Import study material'}</h2>
-        <button className="icon-button" onClick={() => importDialogRef.current?.close()} aria-label="Close"><X size={17} /></button>
+        <h2 id="import-title">{screen === 'lectures' ? tr("Import a lecture") : tr("Import study material")}</h2>
+        <button className="icon-button" onClick={() => importDialogRef.current?.close()} aria-label={tr("Close")}><X size={17} /></button>
       </div>
-      <p className="modal-copy">Choose a JSON file or paste JSON from a Stillroom prompt.</p>
-      <button className="file-drop" onClick={() => fileRef.current?.click()}><FileJson2 size={19} /><span><b>Choose a JSON file</b><small>The file stays on your device</small></span><ArrowRight size={15} /></button>
+      <p className="modal-copy">{tr("Choose a JSON file or paste JSON from a Stillroom prompt.")}</p>
+      <button className="file-drop" onClick={() => fileRef.current?.click()}><FileJson2 size={19} /><span><b>{tr("Choose a JSON file")}</b><small>{tr("The file stays on your device")}</small></span><ArrowRight size={15} /></button>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''
@@ -843,49 +856,46 @@ export default function App() {
         try { importJson(await file.text()) }
         catch { setError('This file could not be read. Try choosing it again or paste the JSON.') }
       }} />
-      <label className="textarea-label" htmlFor="study-json">Or paste JSON</label>
-      <textarea id="study-json" value={jsonText} onChange={event => { setJsonText(event.target.value); setError('') }} placeholder="Paste your JSON here" spellCheck={false} />
+      <label className="textarea-label" htmlFor="study-json">{tr("Or paste JSON")}</label>
+      <textarea id="study-json" value={jsonText} onChange={event => { setJsonText(event.target.value); setError('') }} placeholder={tr("Paste your JSON here")} spellCheck={false} />
       <div className="modal-bottom">
         {error && <span className="error-text" role="alert">{error}</span>}
-        <button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>Import and start <ArrowRight size={15} /></button>
+        <button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>{tr("Import and start")}{' '}<ArrowRight size={15} /></button>
       </div>
       <button className="format-link" onClick={() => {
         setError('')
-        setJsonText(JSON.stringify(screen === 'lectures' || screen === 'lecture' ? demoLecture : demoExam, null, 2))
-      }}>View a complete example format</button>
+        setJsonText(JSON.stringify(screen === 'lectures' || screen === 'lecture' ? (isFarsi() ? demoLectureFarsi : demoLecture) : sampleExam, null, 2))
+      }}>{tr("View a complete example format")}</button>
     </dialog>}
 
-    {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">Build a study prompt</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label="Close"><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">Copy the prompt into your AI tool, then import the JSON it returns.</p><div className="prompt-fields">
-      <label className="prompt-style">Session type<select value={promptKind} onChange={event => { setPromptKind(event.target.value as 'exam' | 'lecture'); setPromptCopied(false) }}><option value="exam">Practice exam</option><option value="lecture">Smart Teacher Lecturing</option></select></label>
+    {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">{tr("Build a study prompt")}</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">{tr("Copy the prompt into your AI tool, then import the JSON it returns.")}</p><div className="prompt-fields">
+      <label className="prompt-style">{tr("Session type")}<select value={promptKind} onChange={event => { setPromptKind(event.target.value as 'exam' | 'lecture'); setPromptCopied(false) }}><option value="exam">{tr("Practice exam")}</option><option value="lecture">{tr("Smart Teacher Lecturing")}</option></select></label>
       {promptKind === 'lecture' ? <>
-        <label>Topic or learning goal<input value={lecturePrompt.topic} onChange={event => setLecturePrompt(current => ({ ...current, topic: event.target.value }))} placeholder="e.g. Discrete-time stability" /></label>
-        <label>Learner level<input value={lecturePrompt.level} onChange={event => setLecturePrompt(current => ({ ...current, level: event.target.value }))} placeholder="e.g. First-year graduate engineering" /></label>
-        <label>Lesson language<input value={lecturePrompt.language} onChange={event => setLecturePrompt(current => ({ ...current, language: event.target.value }))} placeholder="e.g. Persian (fa-IR)" /></label>
-        <label>Pages<input type="number" min={1} max={20} value={lecturePrompt.pages} aria-invalid={!promptReady} onChange={event => setLecturePrompt(current => ({ ...current, pages: event.target.value }))} /></label>
-        {!promptReady && <p role="alert">Enter a whole number of pages from 1 to 20.</p>}
-        <label className="prompt-style">Source notes (optional)<textarea value={lecturePrompt.notes} onChange={event => setLecturePrompt(current => ({ ...current, notes: event.target.value }))} /></label>
+        <label>{tr("Topic or learning goal")}<input value={lecturePrompt.topic} onChange={event => setLecturePrompt(current => ({ ...current, topic: event.target.value }))} placeholder={tr("e.g. Discrete-time stability")} /></label>
+        <label>{tr("Learner level")}<input value={lecturePrompt.level} onChange={event => setLecturePrompt(current => ({ ...current, level: event.target.value }))} placeholder={tr("e.g. First-year graduate engineering")} /></label>
+        <label>{tr("Lesson language")}<input value={lecturePrompt.language} onChange={event => setLecturePrompt(current => ({ ...current, language: event.target.value }))} placeholder={tr("e.g. Persian (fa-IR)")} /></label>
+        <label>{tr("Pages")}<input type="number" min={1} max={20} value={lecturePrompt.pages} aria-invalid={!promptReady} onChange={event => setLecturePrompt(current => ({ ...current, pages: event.target.value }))} /></label>
+        {!promptReady && <p role="alert">{tr("Enter a whole number of pages from 1 to 20.")}</p>}
+        <label className="prompt-style">{tr("Source notes (optional)")}<textarea value={lecturePrompt.notes} onChange={event => setLecturePrompt(current => ({ ...current, notes: event.target.value }))} /></label>
       </> : <>
-      <label className="prompt-style">Study purpose
-        <select value={purpose} onChange={e => { setPurpose(e.target.value as StudyPurpose); setPromptCopied(false) }}>
-          {Object.entries(studyPurposes).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+      <label className="prompt-style">{tr("Study purpose")}{' '}<select value={purpose} onChange={e => { setPurpose(e.target.value as StudyPurpose); setPromptCopied(false) }}>
+          {Object.entries(studyPurposes).map(([value, { label }]) => <option key={value} value={value}>{tr(label)}</option>)}
         </select>
       </label>
-      {'sourceLabel' in purposeDetails && <label className="prompt-style">{purposeDetails.sourceLabel} (required)
-        <textarea rows={4} value={source} required placeholder={purposeDetails.placeholder} onChange={e => {
+      {'sourceLabel' in purposeDetails && <label className="prompt-style">{tr(purposeDetails.sourceLabel)} {' '}{tr("(required)")}{' '}<textarea rows={4} value={source} required placeholder={tr(purposeDetails.placeholder)} onChange={e => {
           const value = e.target.value
           setSourceDrafts(drafts => ({ ...drafts, [purpose]: value }))
           setPromptCopied(false)
         }} />
       </label>}
       {purpose === 'mistakes' && <fieldset className="prompt-style mistake-picker">
-        <legend>Questions to revisit</legend>
-        <label>Filter by topic
-          <select value={mistakeTopic} onChange={event => { setMistakeTopic(event.target.value); mistakePages.setPage(1) }}>
-            <option value="">All topics</option>
+        <legend>{tr("Questions to revisit")}</legend>
+        <label>{tr("Filter by topic")}{' '}<select value={mistakeTopic} onChange={event => { setMistakeTopic(event.target.value); mistakePages.setPage(1) }}>
+            <option value="">{tr("All topics")}</option>
             {topics.filter(item => item.practice > 0).map(item => <option key={item.key} value={item.key}>{item.topic}</option>)}
           </select>
         </label>
-        <p>{mistakes.length ? `${pickedMistakes.length} selected. The prompt includes their questions, answers, and written work.` : 'Questions you missed, skipped, or used hints on will appear here.'}</p>
+        <p>{mistakes.length ? isFarsi() ? `${pickedMistakes.length} مورد انتخاب شد. پرامپت شامل پرسش‌ها، پاسخ‌ها و راه‌حل‌های شماست.` : `${pickedMistakes.length} selected. The prompt includes their questions, answers, and written work.` : tr('Questions you missed, skipped, or used hints on will appear here.')}</p>
         <div className="mistake-options">
           {mistakePages.items.map(entry => {
             const summary = entry.question.prompt.replace(/\s+/g, ' ')
@@ -896,7 +906,7 @@ export default function App() {
                 setPromptCopied(false)
               }} />
               <span>
-                <b>{entry.topic}</b> | {entry.skipped ? 'Skipped' : entry.outcome === 'needs review' ? 'Needs review' : 'Used hints'} | {entry.examTitle}
+                <b>{entry.topic}</b> | {entry.skipped ? tr("Skipped") : entry.outcome === 'needs review' ? tr("Needs review") : tr("Used hints")} | {entry.examTitle}
                 <span className="mistake-question">{summary.length > 160 ? `${summary.slice(0, 157)}...` : summary}</span>
               </span>
             </label>
@@ -904,24 +914,22 @@ export default function App() {
         </div>
         <Pagination {...mistakePages} onChange={mistakePages.setPage} label="Questions to revisit" />
       </fieldset>}
-      {purpose === 'examples' && <label className="prompt-style">How closely should questions match?
-        <select value={relatedness} onChange={e => { setRelatedness(e.target.value as Relatedness); setPromptCopied(false) }}>
-          {Object.entries(relatednessLevels).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+      {purpose === 'examples' && <label className="prompt-style">{tr("How closely should questions match?")}{' '}<select value={relatedness} onChange={e => { setRelatedness(e.target.value as Relatedness); setPromptCopied(false) }}>
+          {Object.entries(relatednessLevels).map(([value, { label }]) => <option key={value} value={value}>{tr(label)}</option>)}
         </select>
       </label>}
-      {purpose === 'preview' && <label className="prompt-style">Clues about the next session (optional)
-        <textarea rows={2} value={nextSessionClues} placeholder="Paste a syllabus excerpt or an upcoming topic." onChange={e => {
+      {purpose === 'preview' && <label className="prompt-style">{tr("Clues about the next session (optional)")}{' '}<textarea rows={2} value={nextSessionClues} placeholder="Paste a syllabus excerpt or an upcoming topic." onChange={e => {
           setNextSessionClues(e.target.value)
           setPromptCopied(false)
         }} />
       </label>}
-      <label>Subject or topic<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? defaultPrompt.subject : 'Infer from your material'} /></label><label>Learning goal<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.goal : 'Optional focus for this set'} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>Level<input placeholder={purpose === 'general' ? defaultPrompt.level : 'Match your material'} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>Questions by type <small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} total (max 60)</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{label}</span><input aria-label={`${label} question count`} type="number" min={0} max={60} value={promptSpec.questionCounts[type]} onChange={e => updateQuestionCount(type, Number(e.target.value))} /></label>)}</div></div><label>Exam mode<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">Washback (one at a time, hints cost points)</option><option value="feedback">Feedback (check and revise as you go)</option></select></label><label className="prompt-style">Question style<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.style : 'Optional style preferences'} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>Solve before seeing choices</b><small>Ask me to write my result before revealing multiple-choice options.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>Suggest books and chapters</b><small>Include relevant textbook chapters and sections.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>Include a short study guide</b><small>Show notes before questions and allow switching between them.</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">LIVE PROMPT PREVIEW</span></div><textarea ref={promptRef} className="prompt-preview" aria-label="Live prompt preview" value={prompt} placeholder="Add the required material to see your prompt." readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); setJsonText(''); setJsonOpen(true); setError('') }}><FileJson2 size={14} /> I have the JSON</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? 'Copied' : 'Copy prompt'}</button></div></section></div>}
+      <label>{tr("Subject or topic")}<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? tr(defaultPrompt.subject) : tr("Infer from your material")} /></label><label>{tr("Learning goal")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.goal) : tr("Optional focus for this set")} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>{tr("Level")}<input placeholder={purpose === 'general' ? tr(defaultPrompt.level) : tr("Match your material")} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><input aria-label={`${tr(label)} ${tr("question count")}`} type="number" min={0} max={60} value={promptSpec.questionCounts[type]} onChange={e => updateQuestionCount(type, Number(e.target.value))} /></label>)}</div></div><label>{tr("Exam mode")}<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">{tr("Washback (one at a time, hints cost points)")}</option><option value="feedback">{tr("Feedback (check and revise as you go)")}</option></select></label><label className="prompt-style">{tr("Question style")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.style) : tr("Optional style preferences")} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>{tr("Solve before seeing choices")}</b><small>{tr("Ask me to write my result before revealing multiple-choice options.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>{tr("Suggest books and chapters")}</b><small>{tr("Include relevant textbook chapters and sections.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>{tr("Include a short study guide")}</b><small>{tr("Show notes before questions and allow switching between them.")}</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">{tr("LIVE PROMPT PREVIEW")}</span></div><textarea ref={promptRef} className="prompt-preview" aria-label={tr("Live prompt preview")} value={prompt} placeholder={tr("Add the required material to see your prompt.")} readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); setJsonText(''); setJsonOpen(true); setError('') }}><FileJson2 size={14} /> {' '}{tr("I have the JSON")}</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? tr("Copied") : tr("Copy prompt")}</button></div></section></div>}
 
-    {explainOpen && current && <div className="modal-backdrop" onClick={() => setExplainOpen(false)}><section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="explain-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="explain-title">Explain this question</h2><button className="icon-button" onClick={() => setExplainOpen(false)} aria-label="Close"><X size={17} /></button></div><p className="modal-copy">Copy the prompt into your AI tool and paste the JSON response below.</p><label className="explain-request-label">What would you like explained?<textarea className="explain-request" rows={3} value={explainRequest} onChange={e => setExplainRequest(e.target.value)} placeholder="For example: What does invariant complement mean here?" /></label><div className="prompt-preview-head"><span className="textarea-label">PROMPT PREVIEW</span></div><textarea className="prompt-preview" readOnly value={explanationPrompt} onFocus={e => e.currentTarget.select()} /><label className="explain-response-label" htmlFor="explanation-json">JSON response</label><textarea id="explanation-json" className="explain-response" value={run.explanations?.[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, explanations: { ...r.explanations, [current.id]: e.target.value } }))} placeholder={'Paste JSON using protocol "stillroom.explanation.v1"'} spellCheck={false} /><div className="prompt-actions"><button className="secondary-button" onClick={copyExplanationPrompt}><Copy size={14} /> {explainCopied ? 'Copied' : 'Copy prompt'}</button><button className="primary-button" onClick={() => setExplainOpen(false)}>Save explanation <Check size={14} /></button></div></section></div>}
+    {explainOpen && current && <div className="modal-backdrop" onClick={() => setExplainOpen(false)}><section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="explain-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="explain-title">{tr("Explain this question")}</h2><button className="icon-button" onClick={() => setExplainOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><p className="modal-copy">{tr("Copy the prompt into your AI tool and paste the JSON response below.")}</p><label className="explain-request-label">{tr("What would you like explained?")}<textarea className="explain-request" rows={3} value={explainRequest} onChange={e => setExplainRequest(e.target.value)} placeholder="For example: What does invariant complement mean here?" /></label><div className="prompt-preview-head"><span className="textarea-label">{tr("PROMPT PREVIEW")}</span></div><textarea className="prompt-preview" readOnly value={explanationPrompt} onFocus={e => e.currentTarget.select()} /><label className="explain-response-label" htmlFor="explanation-json">{tr("JSON response")}</label><textarea id="explanation-json" className="explain-response" value={run.explanations?.[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, explanations: { ...r.explanations, [current.id]: e.target.value } }))} placeholder={'Paste JSON using protocol "stillroom.explanation.v1"'} spellCheck={false} /><div className="prompt-actions"><button className="secondary-button" onClick={copyExplanationPrompt}><Copy size={14} /> {explainCopied ? tr("Copied") : tr("Copy prompt")}</button><button className="primary-button" onClick={() => setExplainOpen(false)}>{tr("Save explanation")}{' '}<Check size={14} /></button></div></section></div>}
 
     {confirmFinish && <dialog className="confirm-modal" ref={finishDialogRef} aria-labelledby="finish-title" onCancel={event => { event.preventDefault(); closeFinish() }}>
-      <h2 id="finish-title">Finish this session?</h2><p>{answered} of {run?.exam.questions.length} answered.</p>
-      <div className="confirm-actions"><button className="secondary-button" autoFocus onClick={closeFinish}>Keep going</button><button className="primary-button" onClick={finish}>Finish session <ArrowRight size={15} /></button></div>
+      <h2 id="finish-title">{tr("Finish this session?")}</h2><p>{answered} {' '}{tr("of")}{' '}{run?.exam.questions.length} {' '}{tr("answered.")}</p>
+      <div className="confirm-actions"><button className="secondary-button" autoFocus onClick={closeFinish}>{tr("Keep going")}</button><button className="primary-button" onClick={finish}>{tr("Finish session")}{' '}<ArrowRight size={15} /></button></div>
     </dialog>}
   </div>
 }

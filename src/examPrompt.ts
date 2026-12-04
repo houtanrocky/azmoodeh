@@ -1,9 +1,12 @@
+import { isFarsi } from './i18n'
+import { examPromptFa } from './prompts-fa'
 import type { Exam, QuestionType } from './exam'
 
 export type PromptSpec = { subject: string; goal: string; level: string; mode: Exam['mode']; style: string; hideOptionsUntilWork: boolean; includeReferences: boolean; includeStudyGuide: boolean; questionCounts: Record<QuestionType, number>; }
 export const defaultPrompt: PromptSpec = { subject: 'Advanced linear algebra', goal: 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.', level: 'Advanced graduate', mode: 'washback', style: 'Difficult but fair. Favor proof insight, counterexamples, subtle assumptions, and calculations that reveal conceptual gaps.', hideOptionsUntilWork: false, includeReferences: false, includeStudyGuide: false, questionCounts: { 'multiple-choice': 0, 'short-answer': 6, 'free-response': 0, proof: 4 } }
 
 export function makePrompt(spec: PromptSpec, instructions: string) {
+  if (isFarsi()) return examPromptFa(spec, instructions)
   const total = Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)
   const selectedTypes = (Object.keys(spec.questionCounts) as QuestionType[]).filter(type => spec.questionCounts[type] > 0)
   const sampleQuestion = (type: QuestionType) => ({

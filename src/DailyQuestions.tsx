@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+import { isFarsi } from './i18n'
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, Copy, RotateCcw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import type { RunData } from './App'
@@ -5,8 +7,6 @@ import { dailyHistory, dailyStatus, dailyTasks, localDay, makeDailyPrompt, quest
 import { DailyChecklist } from './DailyChecklist'
 import { parseDailyQuestion } from './exam'
 
-const dateLabel = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
-const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const fromDay = (day: string) => new Date(day + 'T12:00:00Z')
 const toDay = (date: Date) => date.toISOString().slice(0, 10)
 const statusLabels = {
@@ -29,6 +29,9 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
   onOpen: (subject: DailySubject, question: DailyQuestion) => void
   onBack: () => void
 }) {
+  const locale = isFarsi() ? 'fa-IR-u-ca-gregory' : 'en'
+  const dateLabel = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [guidance, setGuidance] = useState('')
@@ -108,56 +111,56 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
   }
 
   return <main className="daily-page">
-    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Study</button>
-    <h1>Question of the Day</h1>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> {' '}{tr("Study")}</button>
+    <h1>{tr("Question of the Day")}</h1>
     <div className="daily-subject-controls">
-      {subject && <label>Subject <select value={subject.id} disabled={saving} onChange={event => select(event.target.value, day)}>
+      {subject && <label>{tr("Subject")}{' '}<select value={subject.id} disabled={saving} onChange={event => select(event.target.value, day)}>
         {subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
-      {subjects.length > 0 && <button className="secondary-button" aria-expanded={adding} onClick={() => setAdding(value => !value)}>Add subject</button>}
+      {subjects.length > 0 && <button className="secondary-button" aria-expanded={adding} onClick={() => setAdding(value => !value)}>{tr("Add subject")}</button>}
     </div>
     {(!subjects.length || adding) && <form className="daily-subject-form" onSubmit={event => { event.preventDefault(); void addSubject() }}>
-      <label>Subject name <input value={name} onChange={event => { setName(event.target.value); setSubjectError('') }} placeholder="e.g. Trigonometry" maxLength={70} required /></label>
-      <label>Question preferences <small>(optional)</small><textarea rows={2} value={guidance} onChange={event => setGuidance(event.target.value)} placeholder="Topics, level, language, or question style" /></label>
-      {subjectError && <p role="alert">{subjectError}</p>}
-      <button className="primary-button" disabled={saving || !name.trim()}>Save subject</button>
+      <label>{tr("Subject name")}{' '}<input value={name} onChange={event => { setName(event.target.value); setSubjectError('') }} placeholder={tr("e.g. Trigonometry")} maxLength={70} required /></label>
+      <label>{tr("Question preferences")}{' '}<small>{tr("(optional)")}</small><textarea rows={2} value={guidance} onChange={event => setGuidance(event.target.value)} placeholder={tr("Topics, level, language, or question style")} /></label>
+      {subjectError && <p role="alert">{tr(subjectError)}</p>}
+      <button className="primary-button" disabled={saving || !name.trim()}>{tr("Save subject")}</button>
     </form>}
     {subject && <div className="daily-grid">
-      <section className="daily-panel daily-question" aria-label="Selected daily question">
+      <section className="daily-panel daily-question" aria-label={tr("Selected daily question")}>
         <h2>{dateLabel.format(fromDay(day))}</h2>
         {question ? <>
-          <p>{statusLabels[status]}</p>
+          <p>{tr(statusLabels[status])}</p>
           <button className="primary-button" onClick={() => onOpen(subject, question)}>
-            {status === 'solved' || status === 'later' ? 'Review solution' : latest?.completed ? 'Try again' : latest ? 'Continue daily question' : 'Solve daily question'}
+            {status === 'solved' || status === 'later' ? tr("Review solution") : latest?.completed ? tr("Try again") : latest ? tr("Continue daily question") : tr("Solve daily question")}
             <ArrowRight size={15} />
           </button>
         </> : <>
-          <p>Copy the prompt for {subject.name} into your AI tool, then paste its JSON here.</p>
-          <label>Daily question prompt<textarea ref={promptBox} value={prompt} readOnly rows={5} /></label>
+          <p>{tr("Copy the prompt for")}{' '}{subject.name} {' '}{tr("into your AI tool, then paste its JSON here.")}</p>
+          <label>{tr("Daily question prompt")}<textarea ref={promptBox} value={prompt} readOnly rows={5} /></label>
           <div className="daily-question-actions">
             <button className="secondary-button" onClick={async () => {
               try { await navigator.clipboard.writeText(prompt); setCopied('Prompt copied.') }
               catch { promptBox.current?.focus(); promptBox.current?.select(); setCopied('Prompt selected. Use your device’s copy shortcut.') }
-            }}><Copy size={14} /> Copy prompt</button>
+            }}><Copy size={14} /> {' '}{tr("Copy prompt")}</button>
             <button className="secondary-button" onClick={() => {
               setVariant(value => (value + 1 + Math.floor(Math.random() * 999_999)) % 1_000_000)
               setCopied('')
-            }}><RotateCcw size={14} /> New variation</button>
+            }}><RotateCcw size={14} /> {' '}{tr("New variation")}</button>
           </div>
-          {copied && <p role="status">{copied}</p>}
-          <label>Daily question JSON<textarea value={raw} onChange={event => { setRaw(event.target.value); setError('') }} rows={5} spellCheck={false} /></label>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>Save daily question</button>
+          {copied && <p role="status">{tr(copied)}</p>}
+          <label>{tr("Daily question JSON")}<textarea value={raw} onChange={event => { setRaw(event.target.value); setError('') }} rows={5} spellCheck={false} /></label>
+          {error && <p role="alert">{tr(error)}</p>}
+          <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>{tr("Save daily question")}</button>
         </>}
       </section>
-      <section className="daily-panel" aria-label="Daily question calendar">
+      <section className="daily-panel" aria-label={tr("Daily question calendar")}>
         <div className="daily-month">
-          <button type="button" className="icon-button" aria-label="Previous month" disabled={saving} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></button>
+          <button type="button" className="icon-button" aria-label={tr("Previous month")} disabled={saving} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></button>
           <h2>{monthLabel.format(first)}</h2>
-          <button type="button" className="icon-button" aria-label="Next month" disabled={saving || month >= today.slice(0, 7)} onClick={() => moveMonth(1)}><ChevronRight size={16} /></button>
+          <button type="button" className="icon-button" aria-label={tr("Next month")} disabled={saving || month >= today.slice(0, 7)} onClick={() => moveMonth(1)}><ChevronRight size={16} /></button>
         </div>
         <div className="daily-calendar">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(weekday => <span className="daily-weekday" key={weekday}>{weekday}</span>)}
+          {(isFarsi() ? ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(weekday => <span className="daily-weekday" key={weekday}>{weekday}</span>)}
           {Array.from({ length: offset }, (_, i) => <span key={`space-${i}`} />)}
           {Array.from({ length }, (_, i) => {
             const date = `${month}-${String(i + 1).padStart(2, '0')}`
@@ -173,13 +176,13 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
           })}
         </div>
         <div className="daily-calendar-footer">
-          <div className="daily-legend" aria-label="Calendar key">
-            <span><Check size={13} aria-hidden="true" /> Solved that day</span>
-            <span><Clock3 size={13} aria-hidden="true" /> Solved later</span>
-            <span data-status="attempted"><i aria-hidden="true" /> Started</span>
-            <span data-status="available"><i aria-hidden="true" /> Ready</span>
+          <div className="daily-legend" aria-label={tr("Calendar key")}>
+            <span><Check size={13} aria-hidden="true" /> {' '}{tr("Solved that day")}</span>
+            <span><Clock3 size={13} aria-hidden="true" /> {' '}{tr("Solved later")}</span>
+            <span data-status="attempted"><i aria-hidden="true" /> {' '}{tr("Started")}</span>
+            <span data-status="available"><i aria-hidden="true" /> {' '}{tr("Ready")}</span>
           </div>
-          <button className="secondary-button" disabled={day === today || saving} onClick={() => select(subject.id, today)}>Today</button>
+          <button className="secondary-button" disabled={day === today || saving} onClick={() => select(subject.id, today)}>{tr("Today")}</button>
         </div>
       </section>
     </div>}

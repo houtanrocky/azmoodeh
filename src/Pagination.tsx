@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 ﻿import { useState } from 'react'
 
 export function usePagination<T>(items: T[], pageSize = 10) {
@@ -10,9 +11,9 @@ export function usePagination<T>(items: T[], pageSize = 10) {
 
 export function Pagination({ page, pages, onChange, label }: { page: number; pages: number; onChange: (page: number) => void; label: string }) {
   if (pages <= 1) return null
-  return <nav className="list-pagination" aria-label={`${label} pages`}>
-    <button type="button" className="secondary-button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button>
-    <span>Page {page} of {pages}</span>
-    <button type="button" className="secondary-button" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next</button>
+  return <nav className="list-pagination" aria-label={`${tr(label)} ${tr('pages')}`}>
+    <button type="button" className="secondary-button" disabled={page <= 1} onClick={() => onChange(page - 1)}>{tr("Previous")}</button>
+    <span>{tr("Page")}{' '}{page} {' '}{tr("of")}{' '}{pages}</span>
+    <button type="button" className="secondary-button" disabled={page >= pages} onClick={() => onChange(page + 1)}>{tr("Next")}</button>
   </nav>
 }

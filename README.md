@@ -17,6 +17,12 @@ Study spaces and saved sessions have URLs, including `/exams`, `/exam/<id>`, `/l
 
 GitHub Pages uses `404.html` to restore deep links on refresh. Other static hosts must rewrite application paths to `index.html` while serving assets normally. The router uses Vite's configured base path.
 
+## Language and toolbox
+
+Use the language selector in the header to switch between English and Persian. The choice is saved on the device. Persian mode uses a right-to-left layout and generates Persian instructions and AI content while retaining the JSON protocol keys needed for import. Existing imported content remains in its original language.
+
+The header's **Toolbox** opens a list of tools. Choose **Math** for the 2D and 3D GeoGebra calculators.
+
 ## Back up your workspace
 
 Open **Workspace backup** from Study or Exams to download your exam attempts, lectures, drafts, and any saved review dates. In another browser profile, open the same screen and choose **Restore backup**. You can then resume a lecture from the saved page and turn. Restoring adds missing items and keeps progress already on that device. Older exam-only backups also work.

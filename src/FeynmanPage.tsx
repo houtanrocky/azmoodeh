@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+import { isFarsi } from './i18n'
 import { Link } from 'react-router-dom'
 import { itemPath } from './routes'
 import { createSpeechSounds } from './speechSounds'
@@ -22,7 +24,10 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
   const activeRef = useRef(active)
   const [topic, setTopic] = useState('')
   const [level, setLevel] = useState('')
-  const [language, setLanguage] = useState('en-US')
+  const [language, setLanguage] = useState(() => isFarsi() ? 'fa-IR' : 'en-US')
+  useEffect(() => {
+    setLanguage(value => value === 'en-US' || value === 'fa-IR' ? (isFarsi() ? 'fa-IR' : 'en-US') : value)
+  }, [isFarsi()])
   const [source, setSource] = useState('')
   const [sessionJson, setSessionJson] = useState('')
   const [assessmentJson, setAssessmentJson] = useState('')
@@ -60,7 +65,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
     const recognition = new Speech()
     recognition.continuous = true
     recognition.interimResults = true
-    recognition.lang = current.material.language
+    recognition.lang = isFarsi() ? 'fa-IR' : current.material.language
     stopping.current = false
     checkAfterStop.current = false
     recognitionRef.current = recognition
@@ -108,7 +113,9 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
         setListening(false)
         setStatus(lastError === 'network'
           ? 'Speech recognition could not reconnect. Check your connection and browser speech service, then select Start speaking to try again. Your text is saved.'
-          : `Speech recognition stopped: ${lastError}. Check microphone permissions and language, or type your explanation.`)
+          : lastError === 'language-not-supported'
+            ? 'The browser speech service does not support this language. Try another browser or type your explanation.'
+            : `Speech recognition stopped: ${lastError}. Check microphone permissions and language, or type your explanation.`)
         return
       }
       const delay = lastError === 'network' ? 1000 * 2 ** (networkRetries - 1) : 500
@@ -150,6 +157,14 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       }
     } else if (forCheck) setAssessmentOpen(true)
   }
+  const persianSpeech = isFarsi()
+  const previousSpeechLanguage = useRef(persianSpeech)
+  useEffect(() => {
+    if (previousSpeechLanguage.current !== persianSpeech) {
+      if (recognitionRef.current || retryTimer.current !== null) stopSpeech()
+      previousSpeechLanguage.current = persianSpeech
+    }
+  }, [persianSpeech])
   useEffect(() => () => {
     if (interimRef.current.trim() && activeRef.current) {
       onSave({ ...activeRef.current, transcript: append(activeRef.current.transcript, interimRef.current.trim()), updated: Date.now() })
@@ -194,29 +209,29 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
   }
 
   if (!active) return <main className="exam-library feynman-page">
-    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Home</button>
-    <h1>Feynman technique</h1><p>Explain a topic in your own words, then check your understanding with an AI tool.</p>
-    <section className="feynman-form"><h2>Create a session</h2><p>Describe the topic, copy the prompt to your AI tool, then paste its JSON response below.</p>
-      <label>Topic<input value={topic} onChange={event => setTopic(event.target.value)} placeholder="What would you like to explain?" /></label>
-      <label>Level<input value={level} onChange={event => setLevel(event.target.value)} placeholder="For example, introductory" /></label>
-      <label>Speech language (language tag)<input value={language} onChange={event => setLanguage(event.target.value)} placeholder="en-US" /></label>
-      <label>Source notes (optional)<textarea value={source} onChange={event => setSource(event.target.value)} rows={4} /></label>
-      <label>Session prompt<textarea ref={promptRef} readOnly rows={7} value={makeFeynmanPrompt(topic, level, language, source)} onFocus={event => event.currentTarget.select()} /></label>
-      <button className="secondary-button" disabled={!topic.trim()} onClick={() => void copy(makeFeynmanPrompt(topic, level, language, source))}><Copy size={14} /> Copy session prompt</button>
-      <label>Session JSON<textarea value={sessionJson} onChange={event => setSessionJson(event.target.value)} rows={6} placeholder="Paste the AI response here" /></label>
-      {error && <p role="alert">{error}</p>}<p role="status">{status}</p>
-      <button className="primary-button" onClick={create} disabled={!sessionJson.trim()}>Create session</button>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> {' '}{tr("Home")}</button>
+    <h1>{tr("Feynman technique")}</h1><p>{tr("Explain a topic in your own words, then check your understanding with an AI tool.")}</p>
+    <section className="feynman-form"><h2>{tr("Create a session")}</h2><p>{tr("Describe the topic, copy the prompt to your AI tool, then paste its JSON response below.")}</p>
+      <label>{tr("Topic")}<input value={topic} onChange={event => setTopic(event.target.value)} placeholder={tr("What would you like to explain?")} /></label>
+      <label>{tr("Level")}<input value={level} onChange={event => setLevel(event.target.value)} placeholder={tr("For example, introductory")} /></label>
+      <label>{tr("Speech language (language tag)")}<input value={language} onChange={event => setLanguage(event.target.value)} placeholder="en-US" /></label>
+      <label>{tr("Source notes (optional)")}<textarea value={source} onChange={event => setSource(event.target.value)} rows={4} /></label>
+      <label>{tr("Session prompt")}<textarea ref={promptRef} readOnly rows={7} value={makeFeynmanPrompt(topic, level, language, source)} onFocus={event => event.currentTarget.select()} /></label>
+      <button className="secondary-button" disabled={!topic.trim()} onClick={() => void copy(makeFeynmanPrompt(topic, level, language, source))}><Copy size={14} /> {' '}{tr("Copy session prompt")}</button>
+      <label>{tr("Session JSON")}<textarea value={sessionJson} onChange={event => setSessionJson(event.target.value)} rows={6} placeholder={tr("Paste the AI response here")} /></label>
+      {error && <p role="alert">{tr(error)}</p>}<p role="status">{tr(status)}</p>
+      <button className="primary-button" onClick={create} disabled={!sessionJson.trim()}>{tr("Create session")}</button>
     </section>
-    {sessions.length > 0 && <section><h2>Your sessions</h2>{sessionPages.items.map(session => <article key={session.id}><h2>{session.material.title}</h2><p>{session.assessments.length} checks · Updated {new Date(session.updated).toLocaleDateString()}</p><Link className="secondary-button session-link" to={itemPath('feynman', session.id)}>Open session</Link></article>)}<Pagination {...sessionPages} onChange={sessionPages.setPage} label="Feynman sessions" /></section>}
+    {sessions.length > 0 && <section><h2>{tr("Your sessions")}</h2>{sessionPages.items.map(session => <article key={session.id}><h2>{session.material.title}</h2><p>{session.assessments.length} {' '}{tr("checks · Updated")}{' '}{new Date(session.updated).toLocaleDateString()}</p><Link className="secondary-button session-link" to={itemPath('feynman', session.id)}>{tr("Open session")}</Link></article>)}<Pagination {...sessionPages} onChange={sessionPages.setPage} label="Feynman sessions" /></section>}
   </main>
 
   return <main className="exam-library feynman-page">
-    <button className="back-link" onClick={leave}><ArrowLeft size={15} /> Feynman sessions</button>
+    <button className="back-link" onClick={leave}><ArrowLeft size={15} /> {' '}{tr("Feynman sessions")}</button>
     <h1>{active.material.title}</h1>
     <div className="feynman-layout">
-      <section className="feynman-explanation"><h2>Your explanation</h2>
-        <p>Speak naturally or edit the text. Your explanation is saved as you go.</p>
-        <label htmlFor="feynman-transcript">Explanation</label>
+      <section className="feynman-explanation"><h2>{tr("Your explanation")}</h2>
+        <p>{tr("Speak naturally or edit the text. Your explanation is saved as you go.")}</p>
+        <label htmlFor="feynman-transcript">{tr("Explanation")}</label>
         <textarea id="feynman-transcript" value={interim ? append(active.transcript, interim) : active.transcript} onChange={event => {
           if (recognitionRef.current && interimRef.current) {
             stopping.current = true
@@ -226,22 +241,22 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
           }
           interimRef.current = ''; setInterim(''); updateTranscript(event.target.value)
         }} rows={16} />
-        <div className="feynman-actions">{listening ? <button className="secondary-button" onClick={() => stopSpeech()}><Square size={14} /> Stop speaking</button> : <button className="secondary-button" onClick={startSpeech} disabled={!speechAvailable}><Mic size={14} /> Start speaking</button>}
-          <button className="primary-button" disabled={!active.transcript.trim() && !interim.trim()} onClick={() => { setError(''); setAssessmentJson(''); stopSpeech(true) }}>Check explanation</button></div>
-        {!speechAvailable && <p>Speech recognition is unavailable in this browser. You can type your explanation instead.</p>}
-        {speechAvailable && <p>Speech recognition uses your browser’s service, which may send audio for processing.</p>}
-        <p role="status">{status}</p>
+        <div className="feynman-actions">{listening ? <button className="secondary-button" onClick={() => stopSpeech()}><Square size={14} /> {' '}{tr("Stop speaking")}</button> : <button className="secondary-button" onClick={startSpeech} disabled={!speechAvailable}><Mic size={14} /> {' '}{tr("Start speaking")}</button>}
+          <button className="primary-button" disabled={!active.transcript.trim() && !interim.trim()} onClick={() => { setError(''); setAssessmentJson(''); stopSpeech(true) }}>{tr("Check explanation")}</button></div>
+        {!speechAvailable && <p>{tr("Speech recognition is unavailable in this browser. You can type your explanation instead.")}</p>}
+        {speechAvailable && <p>{tr("Speech recognition uses your browser’s service, which may send audio for processing.")}</p>}
+        <p role="status">{tr(status)}</p>
       </section>
-      <aside className="feynman-points"><h2>Main points</h2><p>Use these reminders to keep your explanation on track.</p><ol start={reminderPages.offset + 1}>{reminderPages.items.map(point => <li key={point.id}><Content text={point.title} /></li>)}</ol><Pagination {...reminderPages} onChange={reminderPages.setPage} label="Main points" /></aside>
+      <aside className="feynman-points"><h2>{tr("Main points")}</h2><p>{tr("Use these reminders to keep your explanation on track.")}</p><ol start={reminderPages.offset + 1}>{reminderPages.items.map(point => <li key={point.id}><Content text={point.title} /></li>)}</ol><Pagination {...reminderPages} onChange={reminderPages.setPage} label="Main points" /></aside>
     </div>
-    {latest && <section className="feynman-results"><h2>Latest check</h2>{active.transcript !== latest.transcript && <p>Your explanation has changed since this check.</p>}{pointPages.items.map(point => { const result = latest.points.find(item => item.id === point.id)!; return <article key={point.id}><h3>{point.title}</h3><b>{result.status === 'correct' ? 'Explained correctly' : result.status === 'incorrect' ? 'Needs correction' : 'Not yet explained'}</b><Content text={result.feedback} /></article> })}<Pagination {...pointPages} onChange={pointPages.setPage} label="Assessment points" /><button className="primary-button" onClick={startSpeech} disabled={!speechAvailable || listening}>Continue explaining</button></section>}
+    {latest && <section className="feynman-results"><h2>{tr("Latest check")}</h2>{active.transcript !== latest.transcript && <p>{tr("Your explanation has changed since this check.")}</p>}{pointPages.items.map(point => { const result = latest.points.find(item => item.id === point.id)!; return <article key={point.id}><h3>{point.title}</h3><b>{tr(result.status === 'correct' ? 'Explained correctly' : result.status === 'incorrect' ? 'Needs correction' : 'Not yet explained')}</b><Content text={result.feedback} /></article> })}<Pagination {...pointPages} onChange={pointPages.setPage} label="Assessment points" /><button className="primary-button" onClick={startSpeech} disabled={!speechAvailable || listening}>{tr("Continue explaining")}</button></section>}
     {assessmentOpen && <div className="modal-backdrop" onClick={() => setAssessmentOpen(false)}><section className="prompt-modal feynman-modal" role="dialog" aria-modal="true" aria-labelledby="feynman-check-title" onClick={event => event.stopPropagation()}>
-      <h2 id="feynman-check-title">Check your explanation</h2><p>Copy the prompt into your AI tool and paste the structured JSON response here.</p>
-      <label>Assessment prompt<textarea ref={promptRef} readOnly rows={8} value={currentPrompt} onFocus={event => event.currentTarget.select()} /></label>
-      <button className="secondary-button" onClick={() => void copy(currentPrompt)}><Copy size={14} /> Copy prompt</button>
-      <label>Assessment JSON<textarea rows={7} value={assessmentJson} onChange={event => setAssessmentJson(event.target.value)} placeholder="Paste the AI response here" /></label>
-      {error && <p role="alert">{error}</p>}<p role="status">{status}</p>
-      <div className="feynman-actions"><button className="secondary-button" onClick={() => setAssessmentOpen(false)}>Cancel</button><button className="primary-button" disabled={!assessmentJson.trim()} onClick={assess}>Show assessment</button></div>
+      <h2 id="feynman-check-title">{tr("Check your explanation")}</h2><p>{tr("Copy the prompt into your AI tool and paste the structured JSON response here.")}</p>
+      <label>{tr("Assessment prompt")}<textarea ref={promptRef} readOnly rows={8} value={currentPrompt} onFocus={event => event.currentTarget.select()} /></label>
+      <button className="secondary-button" onClick={() => void copy(currentPrompt)}><Copy size={14} /> {' '}{tr("Copy prompt")}</button>
+      <label>{tr("Assessment JSON")}<textarea rows={7} value={assessmentJson} onChange={event => setAssessmentJson(event.target.value)} placeholder={tr("Paste the AI response here")} /></label>
+      {error && <p role="alert">{tr(error)}</p>}<p role="status">{tr(status)}</p>
+      <div className="feynman-actions"><button className="secondary-button" onClick={() => setAssessmentOpen(false)}>{tr("Cancel")}</button><button className="primary-button" disabled={!assessmentJson.trim()} onClick={assess}>{tr("Show assessment")}</button></div>
     </section></div>}
   </main>
 }

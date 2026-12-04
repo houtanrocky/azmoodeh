@@ -1,3 +1,5 @@
+import { isFarsi } from './i18n'
+import { lecturePromptFa } from './prompts-fa'
 export const lectureMode = 'smart-teacher-lecturing'
 
 export type TeacherLine = { text: string; speech?: string }
@@ -163,6 +165,7 @@ export function validateLecture(value: unknown): Lecture {
 }
 
 export function makeLecturePrompt(topic: string, level: string, language: string, count: number, notes: string) {
+  if (isFarsi()) return lecturePromptFa(topic, level, count, notes)
   return `Write an interactive Smart Teacher Lecturing lesson for Stillroom.
 Topic or learning goal: ${topic.trim() || 'Explain when equal eigenvalues do and do not imply a scalar matrix'}
 Audience and prerequisites: ${level.trim() || 'Infer a suitable level and introduce the necessary prerequisites'}

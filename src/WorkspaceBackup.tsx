@@ -1,3 +1,4 @@
+import { isFarsi, tr } from './i18n'
 import { ArrowLeft, Download } from 'lucide-react'
 import { useState } from 'react'
 import { mergeWorkspace, readWorkspace } from './library'
@@ -56,7 +57,12 @@ export default function WorkspaceBackup({ ready, backLabel, onBack, onRestored }
         added.feynmanSessions && `${added.feynmanSessions} Feynman ${added.feynmanSessions === 1 ? 'session' : 'sessions'}`,
         added.dailyQuestions && `${added.dailyQuestions} daily ${added.dailyQuestions === 1 ? 'question' : 'questions'}`,
       ].filter(Boolean)
-      setNotice(labels.length ? `Restored ${labels.join(', ')}.` : 'No new items to restore.')
+      const faLabels = [
+        added.exams && `${added.exams} تلاش آزمون`, added.lectures && `${added.lectures} درس`,
+        added.reviewDates && `${added.reviewDates} تاریخ مرور`, added.feynmanSessions && `${added.feynmanSessions} جلسه فاینمن`,
+        added.dailySubjects && `${added.dailySubjects} درس روزانه`, added.dailyQuestions && `${added.dailyQuestions} پرسش روز`,
+      ].filter(Boolean)
+      setNotice(labels.length ? isFarsi() ? `${faLabels.join('، ')} بازیابی شد.` : `Restored ${labels.join(', ')}.` : 'No new items to restore.')
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not restore the workspace. Check browser storage and try again.')
     } finally {
@@ -66,20 +72,19 @@ export default function WorkspaceBackup({ ready, backLabel, onBack, onRestored }
 
   return <main className="exam-library workspace-backup">
     <button className="back-link" onClick={onBack} disabled={busy}><ArrowLeft size={15} /> {backLabel}</button>
-    <h1>Workspace backup</h1>
-    <p>Save your exams, lectures, Feynman sessions, drafts, review dates, and daily questions in one file. Restoring adds missing items and keeps the progress already on this device.</p>
+    <h1>{tr("Workspace backup")}</h1>
+    <p>{tr("Save your exams, lectures, Feynman sessions, drafts, review dates, and daily questions in one file. Restoring adds missing items and keeps the progress already on this device.")}</p>
     <div className="workspace-backup-actions">
-      <button className="primary-button" disabled={!ready || busy} onClick={download}><Download size={16} /> Download workspace backup</button>
+      <button className="primary-button" disabled={!ready || busy} onClick={download}><Download size={16} /> {' '}{tr("Download workspace backup")}</button>
       <label className="backup-input">
-        Restore backup
-        <input type="file" accept=".json,application/json" disabled={!ready || busy} onChange={event => {
+        {tr("Restore backup")}{' '}<input type="file" accept=".json,application/json" disabled={!ready || busy} onChange={event => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
           if (file) void restore(file)
         }} />
       </label>
     </div>
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{tr(error)}</p>}
+    {notice && <p role="status">{tr(notice)}</p>}
   </main>
 }

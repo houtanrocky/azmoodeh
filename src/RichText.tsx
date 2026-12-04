@@ -62,5 +62,5 @@ const normalizeWrappedMath: Plugin<[], Root> = function () {
 }
 
 export default function RichText({ text, className = '' }: { text: string; className?: string }) {
-  return <div className={`rich-text ${className}`}><ReactMarkdown remarkPlugins={[remarkMath, normalizeWrappedMath]} rehypePlugins={[rehypeKatex]}>{text}</ReactMarkdown></div>
+  return <div dir="auto" className={`rich-text ${className}`}><ReactMarkdown remarkPlugins={[remarkMath, normalizeWrappedMath]} rehypePlugins={[rehypeKatex]}>{text}</ReactMarkdown></div>
 }

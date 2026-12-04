@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useEffect, useRef } from 'react'
 
 export default function LectureReadMenu({ x, y, selection, onRead, onClose }: {
@@ -32,7 +33,7 @@ export default function LectureReadMenu({ x, y, selection, onRead, onClose }: {
     ref={menu}
     className="lecture-read-menu"
     role="menu"
-    aria-label="Selected text"
+    aria-label={tr("Selected text")}
     style={{ left: x, top: y }}
     onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -48,11 +49,11 @@ export default function LectureReadMenu({ x, y, selection, onRead, onClose }: {
       }
     }}
   >
-    <button ref={first} type="button" role="menuitem" onClick={onRead}>Read aloud from here</button>
+    <button ref={first} type="button" role="menuitem" onClick={onRead}>{tr("Read aloud from here")}</button>
     <button ref={second} type="button" role="menuitem" onClick={async () => {
       try { await navigator.clipboard.writeText(selection) }
       catch { document.execCommand('copy') }
       onClose()
-    }}>Copy selection</button>
+    }}>{tr("Copy selection")}</button>
   </div>
 }

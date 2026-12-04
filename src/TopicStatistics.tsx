@@ -1,3 +1,4 @@
+import { isFarsi, tr } from './i18n'
 import { Pagination, usePagination } from './Pagination'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
@@ -14,13 +15,12 @@ export default function TopicStatistics({ topics, ready, onBack, onPractice }: {
   const pagination = usePagination(visibleTopics)
 
   return <main className="exam-library">
-    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Exams</button>
-    <h1>Topic statistics</h1>
-    {topics.length === 0 ? <p>{ready ? 'Start an exam to see your progress by topic.' : 'Loading your exam history...'}</p> : <>
-      <p>Accuracy is based on graded answers. Each saved attempt counts separately, including exams in progress.</p>
-      <label className="topic-filter">Filter by topic
-        <select value={topic} onChange={event => { setTopic(event.target.value); pagination.setPage(1) }}>
-          <option value="">All topics</option>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> {' '}{tr("Exams")}</button>
+    <h1>{tr("Topic statistics")}</h1>
+    {topics.length === 0 ? <p>{ready ? tr("Start an exam to see your progress by topic.") : tr("Loading your exam history...")}</p> : <>
+      <p>{tr("Accuracy is based on graded answers. Each saved attempt counts separately, including exams in progress.")}</p>
+      <label className="topic-filter">{tr("Filter by topic")}{' '}<select value={topic} onChange={event => { setTopic(event.target.value); pagination.setPage(1) }}>
+          <option value="">{tr("All topics")}</option>
           {topics.map(item => <option key={item.key} value={item.key}>{item.topic}</option>)}
         </select>
       </label>
@@ -28,15 +28,15 @@ export default function TopicStatistics({ topics, ready, onBack, onPractice }: {
         const graded = item.correct + item.review
         return <article key={item.key}>
           <h2>{item.topic}</h2>
-          <p>{graded ? `${Math.round(item.correct / graded * 100)}% accuracy (${item.correct} of ${graded} graded)` : 'No graded answers yet'}</p>
+          <p>{graded ? isFarsi() ? `${Math.round(item.correct / graded * 100)}٪ دقت (${item.correct} از ${graded} پاسخ ارزیابی‌شده)` : `${Math.round(item.correct / graded * 100)}% accuracy (${item.correct} of ${graded} graded)` : tr("No graded answers yet")}</p>
           <dl className="topic-metrics">
-            <div><dt>Correct</dt><dd>{item.correct}</dd></div>
-            <div><dt>Needs review</dt><dd>{item.review}</dd></div>
-            <div><dt>Ungraded</dt><dd>{item.ungraded}</dd></div>
-            <div><dt>Unanswered</dt><dd>{item.unanswered}</dd></div>
-            <div><dt>Used hints</dt><dd>{item.hinted}</dd></div>
+            <div><dt>{tr("Correct")}</dt><dd>{item.correct}</dd></div>
+            <div><dt>{tr("Needs review")}</dt><dd>{item.review}</dd></div>
+            <div><dt>{tr("Ungraded")}</dt><dd>{item.ungraded}</dd></div>
+            <div><dt>{tr("Unanswered")}</dt><dd>{item.unanswered}</dd></div>
+            <div><dt>{tr("Used hints")}</dt><dd>{item.hinted}</dd></div>
           </dl>
-          {item.practice > 0 && <button className="secondary-button" onClick={() => onPractice(item.key)}>Practice from mistakes</button>}
+          {item.practice > 0 && <button className="secondary-button" onClick={() => onPractice(item.key)}>{tr("Practice from mistakes")}</button>}
         </article>
       })}
       <Pagination {...pagination} onChange={pagination.setPage} label="Topics" />

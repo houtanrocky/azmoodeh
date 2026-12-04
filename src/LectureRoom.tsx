@@ -1,3 +1,4 @@
+import { isFarsi, tr } from './i18n'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, Volume2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { thinkingTime, type AnswerOption, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type LectureFollowUp, type QuestionTiming, type TeacherLine } from './lecture'
@@ -130,7 +131,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   const visible = current?.beats.slice(0, pageProgress.turn + 1) ?? []
   const readingQueue = current ? transcript(current.beats, pageProgress, seats).filter(line => spokenText(line)) : []
 
-  const narration = useLectureNarration(lecture.language)
+  const narration = useLectureNarration(isFarsi() ? 'fa-IR' : lecture.language)
   const [readNewTurns, setReadNewTurns] = useState(false)
   const [background, setBackground] = useState(readLectureBackground)
   const [followTranscript, setFollowTranscript] = useState(true)
@@ -296,19 +297,19 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     const hints = followUp.hints?.slice(0, progress?.hintCount ?? 0) ?? []
     const feedback = followUpFeedback(followUp, progress?.reply, turn)
     const canShowHint = progress?.reply === undefined && hints.length < (followUp.hints?.length ?? 0)
-    return <section className="lecture-follow-up" aria-label="Teacher follow-up">
-      <h2>Teacher follow-up</h2>
+    return <section className="lecture-follow-up" aria-label={tr("Teacher follow-up")}>
+      <h2>{tr("Teacher follow-up")}</h2>
       {numbered(followUp.lines, `follow-prompt-${turn}`).map(line => display(line))}
       {(hints.length > 0 || canShowHint) && <div className="lecture-follow-up-hints">
-        {hints.length > 0 && <div id={`follow-hints-${turn}`} tabIndex={-1} aria-label="Revealed hints" role="region" aria-live={readNewTurns ? 'off' : 'polite'}>
+        {hints.length > 0 && <div id={`follow-hints-${turn}`} tabIndex={-1} aria-label={tr("Revealed hints")} role="region" aria-live={readNewTurns ? 'off' : 'polite'}>
           {numbered(hints, `follow-hint-${turn}`).map(line => display(line))}
         </div>}
         {canShowHint &&
-          <button className="secondary-button" onClick={() => showFollowUpHint(turn, followUp)}>{hints.length ? 'Show another hint' : 'Show a hint'}</button>}
+          <button className="secondary-button" onClick={() => showFollowUpHint(turn, followUp)}>{hints.length ? tr("Show another hint") : tr("Show a hint")}</button>}
       </div>}
       {choices(followUp.options, progress?.reply, `follow-options-${turn}`, index => answerFollowUp(turn, followUp, index), 'Answer the follow-up')}
-      {feedback.length > 0 && <section className="lecture-feedback" id={`follow-feedback-${turn}`} aria-label="Follow-up feedback" tabIndex={-1}>
-        <h2>Follow-up feedback</h2>
+      {feedback.length > 0 && <section className="lecture-feedback" id={`follow-feedback-${turn}`} aria-label={tr("Follow-up feedback")} tabIndex={-1}>
+        <h2>{tr("Follow-up feedback")}</h2>
         {feedback.map(line => display(line))}
       </section>}
     </section>
@@ -338,20 +339,20 @@ export default function LectureRoom({ session, onChange, onLeave }: {
   <main className={`lecture-room${lecture.classmates?.length ? ' lecture-classroom' : ''}${readNewTurns ? ' lecture-reading' : ''}`} ref={room}>
     <header className="lecture-header">
       <div className="lecture-header-controls">
-        <button className="back-link" onClick={onLeave}><ArrowLeft size={16} /> Lectures</button>
+        <button className="back-link" onClick={onLeave}><ArrowLeft size={16} /> {' '}{tr("Lectures")}</button>
         <LectureBackdrop current={background} onChange={setBackground} />
       </div>
-      <p className="lecture-progress">{current ? `Page ${page + 1} of ${lecture.pages.length}` : 'Lecture complete'}</p>
-      {current && <progress value={page + 1} max={lecture.pages.length} aria-label="Lecture page progress" />}
+      <p className="lecture-progress">{current ? `${tr("Page")} ${page + 1} ${tr("of")} ${lecture.pages.length}` : tr("Lecture complete")}</p>
+      {current && <progress value={page + 1} max={lecture.pages.length} aria-label={tr("Lecture page progress")} />}
       <h1 id="lecture-heading" tabIndex={-1} lang={lecture.language} dir="auto">{current?.title ?? lecture.title}</h1>
       {current && <p className="lecture-title" lang={lecture.language} dir="auto">{lecture.title}</p>}
       <div className="lecture-respect">
-        <p role="status">Class respect <strong>{scores.respect}</strong></p>
-        <small>+1 for a classroom choice · +2 for written reasoning</small>
+        <p role="status">{tr("Class respect")}{' '}<strong>{scores.respect}</strong></p>
+        <small>{tr("+1 for a classroom choice · +2 for written reasoning")}</small>
       </div>
       {scores.masteryTotal > 0 && <div className="lecture-respect">
-        <p role="status">Mastery checks <strong>{scores.masteryAnswered ? `${scores.masteryCorrect} / ${scores.masteryAnswered} correct` : 'Pending'}</strong></p>
-        <small>{scores.masteryAnswered} of {scores.masteryTotal} answered independently</small>
+        <p role="status">{tr("Mastery checks")}{' '}<strong>{scores.masteryAnswered ? `${scores.masteryCorrect} / ${scores.masteryAnswered} ${tr("correct")}` : tr("Pending")}</strong></p>
+        <small>{scores.masteryAnswered} {' '}{tr("of")}{' '}{scores.masteryTotal} {' '}{tr("answered independently")}</small>
       </div>}
     </header>
     {lecture.classmates?.length ? <LectureSeating
@@ -361,65 +362,65 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     /> : null}
     <div className="lecture-main">
     {!current ? <section className="lecture-complete">
-      <p>You've worked through all {lecture.pages.length} {lecture.pages.length === 1 ? 'page' : 'pages'}.</p>
-      <button className="secondary-button" onClick={() => navigate(page - 1)}>Review last page</button>
-      <button className="primary-button" onClick={onLeave}>Back to lectures <ArrowRight size={15} /></button>
+      <p>{tr("You've worked through all")}{' '}{lecture.pages.length} {lecture.pages.length === 1 ? 'page' : 'pages'}.</p>
+      <button className="secondary-button" onClick={() => navigate(page - 1)}>{tr("Review last page")}</button>
+      <button className="primary-button" onClick={onLeave}>{tr("Back to lectures")}{' '}<ArrowRight size={15} /></button>
     </section> : <>
-      <div className="lecture-audio" role="group" aria-label="Read aloud controls">
+      <div className="lecture-audio" role="group" aria-label={tr("Read aloud controls")}>
         {narration.available ? <>
-          <button className="secondary-button" disabled={narration.playing || !readingQueue.length} onClick={() => readFrom(0)}><Volume2 size={16} /> Read page aloud</button>
-          {readNewTurns && <div className="lecture-playback-controls" role="group" aria-label="Sentence playback">
-            <button className="secondary-button" aria-label="Previous sentence" aria-keyshortcuts="ArrowLeft" title="Previous sentence (Left arrow)" disabled={readingIndex <= 0} onClick={() => seek(-1)}><ChevronLeft size={18} /></button>
-            <button className="secondary-button" aria-label={narration.paused ? 'Resume narration' : 'Pause narration'} aria-keyshortcuts="K"
-              title={narration.paused ? 'Resume narration (K)' : 'Pause narration (K)'} disabled={!narration.playing}
+          <button className="secondary-button" disabled={narration.playing || !readingQueue.length} onClick={() => readFrom(0)}><Volume2 size={16} /> {' '}{tr("Read page aloud")}</button>
+          {readNewTurns && <div className="lecture-playback-controls" role="group" aria-label={tr("Sentence playback")}>
+            <button className="secondary-button" aria-label={tr("Previous sentence")} aria-keyshortcuts="ArrowLeft" title={tr("Previous sentence (Left arrow)")} disabled={readingIndex <= 0} onClick={() => seek(-1)}><ChevronLeft size={18} /></button>
+            <button className="secondary-button" aria-label={narration.paused ? tr("Resume narration") : tr("Pause narration")} aria-keyshortcuts="K"
+              title={narration.paused ? tr("Resume narration (K)") : tr("Pause narration (K)")} disabled={!narration.playing}
               onClick={narration.togglePause}>{narration.paused ? <Play size={16} /> : <Pause size={16} />}</button>
-            <button className="secondary-button" aria-label="Next sentence" aria-keyshortcuts="ArrowRight" title="Next sentence (Right arrow)" disabled={readingIndex + 1 >= readingQueue.length} onClick={() => seek(1)}><ChevronRight size={18} /></button>
-            <button className="secondary-button" aria-label="Turn off narration" title="Turn off narration" onClick={() => {
+            <button className="secondary-button" aria-label={tr("Next sentence")} aria-keyshortcuts="ArrowRight" title={tr("Next sentence (Right arrow)")} disabled={readingIndex + 1 >= readingQueue.length} onClick={() => seek(1)}><ChevronRight size={18} /></button>
+            <button className="secondary-button" aria-label={tr("Turn off narration")} title={tr("Turn off narration")} onClick={() => {
               narration.stop(true)
               setReadNewTurns(false)
             }}><Square size={14} /></button>
-            {readingIndex >= 0 && <span className="lecture-reading-position">Sentence {readingIndex + 1} of {readingQueue.length}</span>}
+            {readingIndex >= 0 && <span className="lecture-reading-position">{tr("Sentence")}{' '}{readingIndex + 1} {' '}{tr("of")}{' '}{readingQueue.length}</span>}
           </div>}
-          {(narration.voices.length > 0 || narration.neuralEnabled) && <label>Voice <select value={narration.voiceId} onChange={event => {
+          {(narration.voices.length > 0 || narration.neuralEnabled) && <label>{tr("Voice")}{' '}<select value={narration.voiceId} onChange={event => {
             narration.selectVoice(event.target.value)
             setReadNewTurns(false)
           }}>
             {narration.browserAvailable && <optgroup label="Browser voices">
-              <option value="">Automatic (browser)</option>
+              <option value="">{tr("Automatic (browser)")}</option>
               {narration.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
             </optgroup>}
             {narration.neuralEnabled && <optgroup label="Azure neural voices">
               {narration.neuralVoices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
             </optgroup>}
           </select></label>}
-        </> : <p>Read aloud is unavailable in this browser.</p>}
+        </> : <p>{tr(narration.missingPersianVoice ? 'No Persian voice is available. Install a Persian system voice or configure Azure Speech, then reload the page.' : 'Read aloud is unavailable in this browser.')}</p>}
         {readNewTurns && <>
-          <label className="lecture-follow"><input type="checkbox" checked={followTranscript} onChange={event => setFollowTranscript(event.target.checked)} /> Follow narration</label>
-          <span className="lecture-reading-position">← / → to skip · K to pause or resume</span>
+          <label className="lecture-follow"><input type="checkbox" checked={followTranscript} onChange={event => setFollowTranscript(event.target.checked)} /> {' '}{tr("Follow narration")}</label>
+          <span className="lecture-reading-position">{tr("← / → to skip · K to pause or resume")}</span>
         </>}
         {!readNewTurns && narration.neuralVoices.length > 0 && <p>{narration.neuralEnabled
-          ? 'Azure voices send the spoken lesson text to Microsoft.'
-          : 'English and Farsi neural voices are available with the local Azure Speech setup.'}</p>}
-        {narration.audioError && <p role="status">{narration.audioError}</p>}
+          ? tr("Azure voices send the spoken lesson text to Microsoft.")
+          : tr("English and Farsi neural voices are available with the local Azure Speech setup.")}</p>}
+        {narration.audioError && <p role="status">{tr(narration.audioError)}</p>}
       </div>
-      <article className="lecture-transcript" aria-label="Lesson transcript" onClick={readClickedLine} onContextMenu={event => {
+      <article className="lecture-transcript" aria-label={tr("Lesson transcript")} onClick={readClickedLine} onContextMenu={event => {
         if (openReadMenu(event.target, event.clientX, event.clientY)) event.preventDefault()
       }}>
         {visible.map((beat, turn) => {
-          if (beat.kind === 'discussion') return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn lecture-discussion" tabIndex={-1} aria-label="Class discussion">
-            <h2 className="lecture-discussion-title">Class discussion</h2>
+          if (beat.kind === 'discussion') return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn lecture-discussion" tabIndex={-1} aria-label={tr("Class discussion")}>
+            <h2 className="lecture-discussion-title">{tr("Class discussion")}</h2>
             {dialogue(beat.contributions, `talk-${turn}`)}
           </section>
           const reply = pageProgress.replies[turn]
           const openingLines = numbered(beat.lines, `turn-${turn}`)
           const feedbackLines = feedback(beat, reply, turn)
-          if (beat.kind === 'student') return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn lecture-discussion" tabIndex={-1} aria-label="Class discussion">
+          if (beat.kind === 'student') return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn lecture-discussion" tabIndex={-1} aria-label={tr("Class discussion")}>
             <div className="lecture-student">
               <h2 lang={lecture.language} dir="auto">{beat.name}</h2>
               {openingLines.map(line => display(line))}
             </div>
             <div className="lecture-teacher-reply">
-              <h2>Teacher</h2>
+              <h2>{tr("Teacher")}</h2>
               {numbered(beat.reply, `teacher-${turn}`).map(line => display(line))}
             </div>
           </section>
@@ -428,18 +429,18 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           const peerReactions = reactions(beat, reply)
           const followUp = selectedFollowUp(beat, reply)
           const masteryAnswer = beat.kind === 'choice' ? beat.masteryAnswer : undefined
-          return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={masteryAnswer !== undefined ? 'Mastery check' : beat.kind === 'teach' ? 'Teacher' : 'Teacher asks'}>
-            {masteryAnswer !== undefined && <h2 className="lecture-check-title">Mastery check</h2>}
+          return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={masteryAnswer !== undefined ? tr("Mastery check") : beat.kind === 'teach' ? tr("Teacher") : tr("Teacher asks")}>
+            {masteryAnswer !== undefined && <h2 className="lecture-check-title">{tr("Mastery check")}</h2>}
             <div dir="auto">{openingLines.map(line => display(line))}</div>
             {beat.kind === 'choice' && choices(beat.options, reply, `options-${turn}`, index => reveal(turn, index), 'Choose a response')}
             {beat.kind === 'reflect' && <div className="lecture-reflection">
               {reply === undefined ? <>
-                <label htmlFor={`reflection-${turn}`}>Your reasoning <small>(optional)</small></label>
+                <label htmlFor={`reflection-${turn}`}>{tr("Your reasoning")}{' '}<small>{tr("(optional)")}</small></label>
                 <textarea id={`reflection-${turn}`} dir="auto" value={pageProgress.drafts[turn] ?? ''} onChange={event =>
                   updatePage({ drafts: { ...pageProgress.drafts, [turn]: event.target.value } })
                 } />
-                <button className="secondary-button" onClick={() => reveal(turn, pageProgress.drafts[turn]?.trim() ?? '')}>Show the teacher's reasoning <ArrowRight size={15} /></button>
-              </> : reply && <p className="lecture-draft" dir="auto"><strong>Your reasoning</strong>{reply}</p>}
+                <button className="secondary-button" onClick={() => reveal(turn, pageProgress.drafts[turn]?.trim() ?? '')}>{tr("Show the teacher's reasoning")}{' '}<ArrowRight size={15} /></button>
+              </> : reply && <p className="lecture-draft" dir="auto"><strong>{tr("Your reasoning")}</strong>{reply}</p>}
             </div>}
             {timing && reply === undefined && aside === undefined && <LectureThinking
               seconds={timing.seconds ?? thinkingTime[timing.difficulty]}
@@ -448,16 +449,16 @@ export default function LectureRoom({ session, onChange, onLeave }: {
             />}
             {aside !== undefined && <div className="lecture-aside" role={reply === undefined && !readNewTurns ? 'status' : undefined}>
               {aside && display(asideLine(aside, turn))}
-              {reply === undefined && <p>Thinking time is up. You can keep working.</p>}
+              {reply === undefined && <p>{tr("Thinking time is up. You can keep working.")}</p>}
             </div>}
-            {feedbackLines.length > 0 && <section className="lecture-feedback" id={`feedback-${turn}`} aria-label="Teacher response" tabIndex={-1}>
+            {feedbackLines.length > 0 && <section className="lecture-feedback" id={`feedback-${turn}`} aria-label={tr("Teacher response")} tabIndex={-1}>
               <h2>{masteryAnswer !== undefined
-                ? (typeof reply === 'number' && reply + 1 === masteryAnswer ? 'Correct' : 'Needs review')
-                : beat.kind === 'reflect' ? "Teacher's reasoning" : 'Teacher response'}</h2>
+                ? (typeof reply === 'number' && reply + 1 === masteryAnswer ? tr("Correct") : tr("Needs review"))
+                : beat.kind === 'reflect' ? "Teacher's reasoning" : tr("Teacher response")}</h2>
               <div dir="auto">{feedbackLines.map(line => display(line))}</div>
             </section>}
-            {peerReactions.length > 0 && <section className="lecture-discussion lecture-reactions" aria-label="Classmate reactions">
-              <h2 className="lecture-discussion-title">Classmate reactions</h2>
+            {peerReactions.length > 0 && <section className="lecture-discussion lecture-reactions" aria-label={tr("Classmate reactions")}>
+              <h2 className="lecture-discussion-title">{tr("Classmate reactions")}</h2>
               {dialogue(peerReactions, `reaction-${turn}`)}
             </section>}
             {followUp && renderFollowUp(followUp, turn)}
@@ -473,8 +474,8 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           readFrom(readingQueue.findIndex(line => line.id === readMenu.id), readMenu.speech)
         }}
       />}
-      <nav className="lecture-nav" aria-label="Lecture navigation">
-        <button className="secondary-button" disabled={page === 0} onClick={() => navigate(page - 1)}><ArrowLeft size={15} /> Previous page</button>
+      <nav className="lecture-nav" aria-label={tr("Lecture navigation")}>
+        <button className="secondary-button" disabled={page === 0} onClick={() => navigate(page - 1)}><ArrowLeft size={15} /> {' '}{tr("Previous page")}</button>
         {canContinue && <button className="primary-button" onClick={() => {
           const nextTurn = pageProgress.turn + 1
           if (nextTurn >= current.beats.length) {
@@ -484,7 +485,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           updatePage({ turn: nextTurn })
           focusPart(`beat-${nextTurn}`)
           if (readNewTurns) narration.read(opening(current.beats[nextTurn], nextTurn, seats))
-        }}>{pageProgress.turn + 1 < current.beats.length ? 'Continue' : page + 1 < lecture.pages.length ? 'Next page' : 'Finish lecture'} <ArrowRight size={15} /></button>}
+        }}>{pageProgress.turn + 1 < current.beats.length ? tr("Continue") : page + 1 < lecture.pages.length ? tr("Next page") : tr("Finish lecture")} <ArrowRight size={15} /></button>}
       </nav>
     </>}
     </div>

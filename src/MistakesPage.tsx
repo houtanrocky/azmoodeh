@@ -1,3 +1,5 @@
+import { isFarsi } from './i18n'
+import { tr } from './i18n'
 ﻿import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Copy } from 'lucide-react'
 import { AnswerHistory } from './AnswerHistory'
@@ -67,43 +69,43 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
   }
 
   return <main className="exam-library mistakes-page">
-    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Home</button>
-    <h1>Incorrect answers</h1>
-    <p>Search your incorrect answers and select questions to build a practice exam.</p>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> {' '}{tr("Home")}</button>
+    <h1>{tr("Incorrect answers")}</h1>
+    <p>{tr("Search your incorrect answers and select questions to build a practice exam.")}</p>
     <div className="mistakes-filters">
-      <label>Search<input type="search" value={search} onChange={event => changeFilter(setSearch, event.target.value)} placeholder="Question, answer, topic or exam" /></label>
-      <label>Topic<select value={topic} onChange={event => changeFilter(setTopic, event.target.value)}><option value="">All topics</option>{topics.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label>Exam<select value={exam} onChange={event => changeFilter(setExam, event.target.value)}><option value="">All exams</option>{exams.map(title => <option key={title} value={title}>{title}</option>)}</select></label>
-      <label>Question type<select value={type} onChange={event => changeFilter(setType, event.target.value)}><option value="">All types</option>{Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label>{tr("Search")}<input type="search" value={search} onChange={event => changeFilter(setSearch, event.target.value)} placeholder={tr("Question, answer, topic or exam")} /></label>
+      <label>{tr("Topic")}<select value={topic} onChange={event => changeFilter(setTopic, event.target.value)}><option value="">{tr("All topics")}</option>{topics.map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}</select></label>
+      <label>{tr("Exam")}<select value={exam} onChange={event => changeFilter(setExam, event.target.value)}><option value="">{tr("All exams")}</option>{exams.map(title => <option key={title} value={title}>{title}</option>)}</select></label>
+      <label>{tr("Question type")}<select value={type} onChange={event => changeFilter(setType, event.target.value)}><option value="">{tr("All types")}</option>{Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}</select></label>
     </div>
     <div className="mistakes-selection">
-      <label>Number to select<input type="number" min={1} max={selectionLimit} value={count} onChange={event => setCount(Math.max(1, Math.min(selectionLimit, Math.floor(Number(event.target.value) || 1))))} /></label>
-      <button className="secondary-button" onClick={selectCount} disabled={!filtered.length}>Select first {Math.min(count, filtered.length)} matching</button>
-      <button className="secondary-button" onClick={() => { setSelected([]); setPromptOpen(false) }} disabled={!selected.length}>Clear selection</button>
-      <span>{selectedEntries.length} selected (max {selectionLimit}); selection stays when filters change.</span>
+      <label>{tr("Number to select")}<input type="number" min={1} max={selectionLimit} value={count} onChange={event => setCount(Math.max(1, Math.min(selectionLimit, Math.floor(Number(event.target.value) || 1))))} /></label>
+      <button className="secondary-button" onClick={selectCount} disabled={!filtered.length}>{tr("Select first")}{' '}{Math.min(count, filtered.length)} {' '}{tr("matching")}</button>
+      <button className="secondary-button" onClick={() => { setSelected([]); setPromptOpen(false) }} disabled={!selected.length}>{tr("Clear selection")}</button>
+      <span>{selectedEntries.length} {' '}{tr("selected (max")}{' '}{selectionLimit}{tr("); selection stays when filters change.")}</span>
     </div>
     <div className="mistakes-actions">
-      <button className="primary-button" disabled={!selectedEntries.length} onClick={() => { setPromptOpen(true); setCopyStatus('') }}>Generate practice prompt</button>
-      <button className="secondary-button" onClick={onImport}>Import exam JSON</button>
+      <button className="primary-button" disabled={!selectedEntries.length} onClick={() => { setPromptOpen(true); setCopyStatus('') }}>{tr("Generate practice prompt")}</button>
+      <button className="secondary-button" onClick={onImport}>{tr("Import exam JSON")}</button>
     </div>
-    {promptOpen && <section className="mistakes-prompt" aria-label="Practice exam prompt">
-      <h2>Practice exam prompt</h2>
-      <p>Copy this prompt into your AI tool, then import the JSON response. It includes the selected questions, your answers, and the correct answers.</p>
-      <label>Exam mode<select value={mode} onChange={event => { setMode(event.target.value as Exam['mode']); setCopyStatus('') }}><option value="washback">Washback</option><option value="feedback">Feedback</option></select></label>
-      <label>Prompt<textarea ref={promptRef} readOnly rows={9} value={prompt} onFocus={event => event.currentTarget.select()} /></label>
-      <div className="mistakes-actions"><button className="primary-button" onClick={copy}><Copy size={14} /> Copy prompt</button><button className="secondary-button" onClick={onImport}>Import exam JSON</button></div>
-      <p role="status">{copyStatus}</p>
+    {promptOpen && <section className="mistakes-prompt" aria-label={tr("Practice exam prompt")}>
+      <h2>{tr("Practice exam prompt")}</h2>
+      <p>{tr("Copy this prompt into your AI tool, then import the JSON response. It includes the selected questions, your answers, and the correct answers.")}</p>
+      <label>{tr("Exam mode")}<select value={mode} onChange={event => { setMode(event.target.value as Exam['mode']); setCopyStatus('') }}><option value="washback">{tr("Washback")}</option><option value="feedback">{tr("Feedback")}</option></select></label>
+      <label>{tr("Prompt")}<textarea ref={promptRef} readOnly rows={9} value={prompt} onFocus={event => event.currentTarget.select()} /></label>
+      <div className="mistakes-actions"><button className="primary-button" onClick={copy}><Copy size={14} /> {' '}{tr("Copy prompt")}</button><button className="secondary-button" onClick={onImport}>{tr("Import exam JSON")}</button></div>
+      <p role="status">{tr(copyStatus)}</p>
     </section>}
-    <p role="status">{!ready ? 'Loading answers…' : `${filtered.length} matching ${filtered.length === 1 ? 'answer' : 'answers'}.`}</p>
-    {ready && !incorrect.length && <p>No incorrect answers yet.</p>}
+    <p role="status">{!ready ? tr("Loading answers…") : isFarsi() ? `${filtered.length} پاسخ منطبق.` : `${filtered.length} matching ${filtered.length === 1 ? 'answer' : 'answers'}.`}</p>
+    {ready && !incorrect.length && <p>{tr("No incorrect answers yet.")}</p>}
     {shown.map(entry => <article key={entry.key}>
-      <label className="mistake-select"><input type="checkbox" checked={selected.includes(entry.key)} disabled={!selected.includes(entry.key) && selected.length >= selectionLimit} onChange={() => toggle(entry.key)} /><span>Select for practice</span></label>
-      <h2>{entry.examTitle}</h2><p>{entry.topic} · {typeLabels[questionType(entry)]}</p><AnswerHistory history={[entry]} />
+      <label className="mistake-select"><input type="checkbox" checked={selected.includes(entry.key)} disabled={!selected.includes(entry.key) && selected.length >= selectionLimit} onChange={() => toggle(entry.key)} /><span>{tr("Select for practice")}</span></label>
+      <h2>{entry.examTitle}</h2><p>{entry.topic} · {tr(typeLabels[questionType(entry)])}</p><AnswerHistory history={[entry]} />
     </article>)}
-    {filtered.length > 0 && <nav className="mistakes-pagination" aria-label="Incorrect answers pages">
-      <button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
-      <span>Page {currentPage} of {pages}</span>
-      <button className="secondary-button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Next</button>
+    {filtered.length > 0 && <nav className="mistakes-pagination" aria-label={tr("Incorrect answers pages")}>
+      <button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>{tr("Previous")}</button>
+      <span>{tr("Page")}{' '}{currentPage} {' '}{tr("of")}{' '}{pages}</span>
+      <button className="secondary-button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>{tr("Next")}</button>
     </nav>}
   </main>
 }

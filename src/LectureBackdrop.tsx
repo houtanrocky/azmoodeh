@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { Check, ChevronDown, Palette } from 'lucide-react'
 import { useRef } from 'react'
 
@@ -37,8 +38,8 @@ export default function LectureBackdrop({ current, onChange }: {
       close()
     }
   }}>
-    <summary ref={trigger}><Palette size={15} aria-hidden="true" /> Background <ChevronDown size={13} aria-hidden="true" /></summary>
-    <div className="lecture-backdrop-options" role="group" aria-label="Lecture background">
+    <summary ref={trigger}><Palette size={15} aria-hidden="true" /> {' '}{tr("Background")}{' '}<ChevronDown size={13} aria-hidden="true" /></summary>
+    <div className="lecture-backdrop-options" role="group" aria-label={tr("Lecture background")}>
       {backgrounds.map(background => <button type="button" key={background.id} aria-pressed={current === background.id} onClick={() => {
         onChange(background.id)
         try { localStorage.setItem(preferenceKey, background.id) }

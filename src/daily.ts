@@ -1,3 +1,5 @@
+import { isFarsi } from './i18n'
+import { dailyPromptFa } from './prompts-fa'
 import type { RunData } from './App'
 import type { Question } from './exam'
 
@@ -70,6 +72,7 @@ const approaches = [
 ]
 
 export function makeDailyPrompt(subject: DailySubject, day: string, variant: number, previous: DailyQuestion[]) {
+  if (isFarsi()) return dailyPromptFa(subject, day, variant, previous)
   return `Write exactly one Question of the Day for Stillroom.
 Subject: ${subject.name}
 Date: ${day}

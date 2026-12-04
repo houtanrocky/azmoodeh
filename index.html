@@ -17,6 +17,10 @@
         } catch { /* Ignore malformed redirects. */ }
       }
       try {
+        if (localStorage.getItem('stillroom.language') === 'fa') {
+          document.documentElement.lang = 'fa'
+          document.documentElement.dir = 'rtl'
+        }
         if (localStorage.getItem('stillroom.theme') === 'dark') {
           document.documentElement.dataset.theme = 'dark'
           document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#171b18')

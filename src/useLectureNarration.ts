@@ -106,7 +106,19 @@ export function useLectureNarration(language: string | undefined) {
   const tag = nativeLanguage.toLowerCase()
   const primaryLanguage = tag.split('-')[0]
   const neuralVoices = azureVoices.filter(voice => voice.locale.toLowerCase().startsWith(primaryLanguage + '-'))
-  const selectedVoiceId = voiceId || (!engine && neuralEnabled ? neuralVoices[0]?.id ?? '' : '')
+  const languageVoices = primaryLanguage === 'fa' ? voices.filter(voice => voice.lang.toLowerCase().split('-')[0] === 'fa') : voices
+  const validSelection = languageVoices.some(voice => voice.voiceURI === voiceId) || (neuralEnabled && neuralVoices.some(voice => voice.id === voiceId))
+  const selectedVoiceId = validSelection ? voiceId : ((!engine || (primaryLanguage === 'fa' && !languageVoices.length)) && neuralEnabled ? neuralVoices[0]?.id ?? '' : '')
+  const missingPersianVoice = primaryLanguage === 'fa' && !languageVoices.length && !(neuralEnabled && neuralVoices.length)
+  const previousLanguage = useRef(nativeLanguage)
+
+  useEffect(() => {
+    if (previousLanguage.current !== nativeLanguage) {
+      stop(true)
+      setVoiceId('')
+      previousLanguage.current = nativeLanguage
+    }
+  }, [nativeLanguage])
 
   useEffect(() => {
     if (typeof AudioContext === 'undefined' || !localOrigins.has(window.location.hostname) || (primaryLanguage !== 'en' && primaryLanguage !== 'fa')) return
@@ -200,6 +212,10 @@ export function useLectureNarration(language: string | undefined) {
       ?? available.find(item => item.lang.toLowerCase() === tag && item.default)
       ?? available.find(item => item.lang.toLowerCase() === tag)
       ?? available.find(item => item.lang.toLowerCase().split('-')[0] === primaryLanguage)
+    if (primaryLanguage === 'fa' && !voice) {
+      setAudioError('No Persian voice is available. Install a Persian system voice or configure Azure Speech, then reload the page.')
+      return
+    }
     const studentVoices = available.filter(item => item.voiceURI !== voice?.voiceURI
       && item.lang.toLowerCase().split('-')[0] === primaryLanguage)
 
@@ -238,8 +254,9 @@ export function useLectureNarration(language: string | undefined) {
   }
 
   return {
-    available: Boolean(engine) || (neuralEnabled && Boolean(neuralVoices.length)),
-    browserAvailable: Boolean(engine), neuralEnabled, neuralVoices, voices, voiceId: selectedVoiceId,
+    available: !missingPersianVoice && (Boolean(engine) || (neuralEnabled && Boolean(neuralVoices.length))),
+    missingPersianVoice,
+    browserAvailable: Boolean(engine) && (primaryLanguage !== 'fa' || languageVoices.length > 0), neuralEnabled, neuralVoices, voices: languageVoices, voiceId: selectedVoiceId,
     playing, paused, highlight, position, audioError, read, stop, togglePause,
     selectVoice(id: string) {
       stop()

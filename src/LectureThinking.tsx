@@ -1,3 +1,4 @@
+import { isFarsi, tr } from './i18n'
 import { Clock3 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TeacherLine } from './lecture'
@@ -53,10 +54,10 @@ export default function LectureThinking({ seconds, narrating, onExpire }: {
 
   return <div className="lecture-thinking">
     <Clock3 size={16} aria-hidden="true" />
-    <span role="timer" aria-label={`Thinking time, ${remaining} seconds remaining`}>
-      Thinking time <strong>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</strong>
+    <span role="timer" aria-label={isFarsi() ? `زمان فکر کردن، ${remaining} ثانیه باقی‌مانده` : `Thinking time, ${remaining} seconds remaining`}>
+      {tr("Thinking time")}{' '}<strong>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</strong>
     </span>
-    {narrating && <span>Waiting for narration</span>}
-    <button className="secondary-button" onClick={() => setPaused(value => !value)}>{paused ? 'Resume timer' : 'Pause timer'}</button>
+    {narrating && <span>{tr("Waiting for narration")}</span>}
+    <button className="secondary-button" onClick={() => setPaused(value => !value)}>{paused ? tr("Resume timer") : tr("Pause timer")}</button>
   </div>
 }
