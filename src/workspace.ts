@@ -109,6 +109,13 @@ export function readAttempt(value: unknown, path: string): RunData {
   if (item.daily !== undefined && (exam.questions.length !== 1 || mode !== 'washback')) {
     throw new Error(`${path} needs exactly one washback question for a daily attempt.`)
   }
+  const firstAnswers = item.firstAnswers === undefined ? undefined : stringMap('firstAnswers')
+  for (const [questionId, choiceId] of Object.entries(firstAnswers ?? {})) {
+    const question = exam.questions.find(candidate => candidate.id === questionId)
+    if (!question?.choices.some(choice => choice.id === choiceId)) {
+      throw new Error(`${path} first answer for ${questionId} must match a choice in that question.`)
+    }
+  }
   return {
     id: id(item.id, path),
     updated: number(item.updated, `${path} update time`),
@@ -120,6 +127,7 @@ export function readAttempt(value: unknown, path: string): RunData {
     paused: flag(item.paused, `${path} paused`),
     studyGuideOpen: flag(item.studyGuideOpen, `${path} study guide`),
     answers: stringMap('answers'),
+    ...(firstAnswers === undefined ? {} : { firstAnswers }),
     responses: stringMap('responses'),
     work: stringMap('work'),
     explanations: stringMap('explanations'),

@@ -32,6 +32,8 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
   const [sessionJson, setSessionJson] = useState('')
   const [assessmentJson, setAssessmentJson] = useState('')
   const [assessmentOpen, setAssessmentOpen] = useState(false)
+  const assessmentDialogRef = useRef<HTMLElement>(null)
+  const assessmentTranscriptRef = useRef<string | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [interim, setInterim] = useState('')
@@ -40,12 +42,13 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
   const recognitionRef = useRef<Recognition | null>(null)
   const stopping = useRef(false)
   const checkAfterStop = useRef(false)
+  const editingStop = useRef(false)
   const retryTimer = useRef<number | null>(null)
   const sound = useRef(createSpeechSounds())
   const recording = useRef(false)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const speechAvailable = !!((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition)
-  const currentPrompt = active ? makeAssessmentPrompt(active.material, active.transcript) : ''
+  const currentPrompt = active && assessmentOpen ? makeAssessmentPrompt(active.material, active.transcript) : ''
   const latest = active?.assessments[active.assessments.length - 1]
 
   function update(session: FeynmanSession) {
@@ -57,6 +60,15 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
   function updateTranscript(value: string) {
     if (activeRef.current) update({ ...activeRef.current, transcript: value })
   }
+  function openAssessment() {
+    const transcript = activeRef.current?.transcript ?? ''
+    if (assessmentTranscriptRef.current !== null && assessmentTranscriptRef.current !== transcript) {
+      setAssessmentJson('')
+      setStatus('Your explanation changed. Paste a new assessment response.')
+    }
+    assessmentTranscriptRef.current = transcript
+    setAssessmentOpen(true)
+  }
   function startSpeech() {
     const current = activeRef.current
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition
@@ -67,6 +79,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
     recognition.interimResults = true
     recognition.lang = isFarsi() ? 'fa-IR' : current.material.language
     stopping.current = false
+    editingStop.current = false
     checkAfterStop.current = false
     recognitionRef.current = recognition
     let networkRetries = 0
@@ -78,6 +91,8 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       setStatus('Listening...')
     }
     recognition.onresult = event => {
+      // Aborting for a text edit can still deliver a queued speech result.
+      if (editingStop.current) return
       networkRetries = 0
       let final = ''
       let draft = ''
@@ -102,8 +117,8 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       if (stopping.current || !activeRef.current) {
         recognitionRef.current = null
         setListening(false)
-        if (checkAfterStop.current) { checkAfterStop.current = false; setAssessmentOpen(true) }
-        else setStatus('Microphone stopped.')
+        if (checkAfterStop.current) { checkAfterStop.current = false; openAssessment() }
+        else if (!editingStop.current) setStatus('Microphone stopped.')
         return
       }
       const retryable = !lastError || lastError === 'no-speech' || lastError === 'network'
@@ -144,7 +159,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       recognitionRef.current = null
       setListening(false)
       checkAfterStop.current = false
-      if (forCheck) setAssessmentOpen(true)
+      if (forCheck) openAssessment()
       else setStatus('Microphone stopped.')
     } else if (recognitionRef.current) {
       try { recognitionRef.current.stop() }
@@ -153,9 +168,32 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
         setListening(false)
         if (recording.current) sound.current.play('stop')
         recording.current = false
-        if (forCheck) setAssessmentOpen(true)
+        if (forCheck) openAssessment()
       }
-    } else if (forCheck) setAssessmentOpen(true)
+    } else if (forCheck) openAssessment()
+  }
+  function pauseSpeechForEditing() {
+    if (!recognitionRef.current && retryTimer.current === null) return
+    stopping.current = true
+    editingStop.current = true
+    checkAfterStop.current = false
+    // The textarea already contains the interim text, so never append it again.
+    interimRef.current = ''
+    if (retryTimer.current !== null) {
+      window.clearTimeout(retryTimer.current)
+      retryTimer.current = null
+      recognitionRef.current = null
+      setListening(false)
+    } else if (recognitionRef.current) {
+      try { recognitionRef.current.abort() }
+      catch {
+        recognitionRef.current = null
+        setListening(false)
+        if (recording.current) sound.current.play('stop')
+        recording.current = false
+      }
+    }
+    setStatus('Microphone paused while editing. Select Start speaking to resume.')
   }
   const persianSpeech = isFarsi()
   const previousSpeechLanguage = useRef(persianSpeech)
@@ -180,6 +218,23 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       recognitionRef.current.abort(); recognitionRef.current = null
     }
   }, [])
+  useEffect(() => {
+    if (!assessmentOpen) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const focusable = () => Array.from(assessmentDialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled)') ?? [])
+      .filter(element => element.getClientRects().length > 0)
+    focusable()[0]?.focus()
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setAssessmentOpen(false); return }
+      if (event.key !== 'Tab') return
+      const items = focusable()
+      if (!items.length) return
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus() }
+      else if (!event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus() }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => { document.removeEventListener('keydown', handleKey); previous?.focus() }
+  }, [assessmentOpen])
   async function copy(value: string) {
     try { await navigator.clipboard.writeText(value); setStatus('Prompt copied.') }
     catch { promptRef.current?.focus(); promptRef.current?.select(); setStatus('Prompt selected. Use your device’s copy shortcut.') }
@@ -233,16 +288,11 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
         <p>{tr("Speak naturally or edit the text. Your explanation is saved as you go.")}</p>
         <label htmlFor="feynman-transcript">{tr("Explanation")}</label>
         <textarea id="feynman-transcript" value={interim ? append(active.transcript, interim) : active.transcript} onChange={event => {
-          if (recognitionRef.current && interimRef.current) {
-            stopping.current = true
-            interimRef.current = ''
-            recognitionRef.current.abort()
-            setStatus('Microphone paused while editing. Select Start speaking to resume.')
-          }
+          pauseSpeechForEditing()
           interimRef.current = ''; setInterim(''); updateTranscript(event.target.value)
         }} rows={16} />
         <div className="feynman-actions">{listening ? <button className="secondary-button" onClick={() => stopSpeech()}><Square size={14} /> {' '}{tr("Stop speaking")}</button> : <button className="secondary-button" onClick={startSpeech} disabled={!speechAvailable}><Mic size={14} /> {' '}{tr("Start speaking")}</button>}
-          <button className="primary-button" disabled={!active.transcript.trim() && !interim.trim()} onClick={() => { setError(''); setAssessmentJson(''); stopSpeech(true) }}>{tr("Check explanation")}</button></div>
+          <button className="primary-button" disabled={!active.transcript.trim() && !interim.trim()} onClick={() => { setError(''); stopSpeech(true) }}>{tr("Check explanation")}</button></div>
         {!speechAvailable && <p>{tr("Speech recognition is unavailable in this browser. You can type your explanation instead.")}</p>}
         {speechAvailable && <p>{tr("Speech recognition uses your browser’s service, which may send audio for processing.")}</p>}
         <p role="status">{tr(status)}</p>
@@ -250,7 +300,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       <aside className="feynman-points"><h2>{tr("Main points")}</h2><p>{tr("Use these reminders to keep your explanation on track.")}</p><ol start={reminderPages.offset + 1}>{reminderPages.items.map(point => <li key={point.id}><Content text={point.title} /></li>)}</ol><Pagination {...reminderPages} onChange={reminderPages.setPage} label="Main points" /></aside>
     </div>
     {latest && <section className="feynman-results"><h2>{tr("Latest check")}</h2>{active.transcript !== latest.transcript && <p>{tr("Your explanation has changed since this check.")}</p>}{pointPages.items.map(point => { const result = latest.points.find(item => item.id === point.id)!; return <article key={point.id}><h3>{point.title}</h3><b>{tr(result.status === 'correct' ? 'Explained correctly' : result.status === 'incorrect' ? 'Needs correction' : 'Not yet explained')}</b><Content text={result.feedback} /></article> })}<Pagination {...pointPages} onChange={pointPages.setPage} label="Assessment points" /><button className="primary-button" onClick={startSpeech} disabled={!speechAvailable || listening}>{tr("Continue explaining")}</button></section>}
-    {assessmentOpen && <div className="modal-backdrop" onClick={() => setAssessmentOpen(false)}><section className="prompt-modal feynman-modal" role="dialog" aria-modal="true" aria-labelledby="feynman-check-title" onClick={event => event.stopPropagation()}>
+    {assessmentOpen && <div className="modal-backdrop" onClick={() => setAssessmentOpen(false)}><section ref={assessmentDialogRef} className="prompt-modal feynman-modal" role="dialog" aria-modal="true" aria-labelledby="feynman-check-title" onClick={event => event.stopPropagation()}>
       <h2 id="feynman-check-title">{tr("Check your explanation")}</h2><p>{tr("Copy the prompt into your AI tool and paste the structured JSON response here.")}</p>
       <label>{tr("Assessment prompt")}<textarea ref={promptRef} readOnly rows={8} value={currentPrompt} onFocus={event => event.currentTarget.select()} /></label>
       <button className="secondary-button" onClick={() => void copy(currentPrompt)}><Copy size={14} /> {' '}{tr("Copy prompt")}</button>

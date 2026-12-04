@@ -8,13 +8,13 @@ import { itemPath, resolveRoute, screenPaths, type Screen } from './routes'
 import { Pagination, usePagination } from './Pagination'
 import Feynman from './FeynmanPage'
 import type { FeynmanSession } from './feynman'
-import { playAnswerSound } from './answerSounds'
+import { answerSoundsEnabled, playAnswerSound, setAnswerSoundsEnabled } from './answerSounds'
 import { AnswerHistory } from './AnswerHistory'
 import MistakesPage from './MistakesPage'
 import { defaultPrompt, makePrompt, type PromptSpec } from './examPrompt'
 import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession, saveFeynmanSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Mic, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Mic, Moon, Pause, Play, Plus, RotateCcw, Sun, Volume2, VolumeX, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { demoExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
 import { lectureMode, makeLecturePrompt, type Lecture } from './lecture'
@@ -31,7 +31,7 @@ import { dailyTasks, isDay, localDay, recordDailySolve, type DailyAttempt, type 
 import DailyQuestions from './DailyQuestions'
 import { DailyCelebration, DailyReminder } from './DailyChecklist'
 
-export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
+export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; firstAnswers?: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
 const questionType = (q: Question): QuestionType => q.type ?? (q.choices.length ? 'multiple-choice' : 'short-answer')
 const fmtTime = (n: number) => `${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 const RichText = lazy(() => import('./RichText'))
@@ -121,7 +121,7 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
   const [copyStatus, setCopyStatus] = useState('')
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const promptId = useId()
-  const missed = history.filter(entry => entry.outcome === 'needs review' || entry.skipped)
+  const missed = history.filter(entry => entry.outcome === 'needs review' || entry.skipped || entry.firstIncorrectAnswer !== undefined)
   const [spec, setSpec] = useState<PromptSpec>(() => {
     const questionCounts = { 'multiple-choice': 0, 'short-answer': 0, 'free-response': 0, proof: 0 }
     missed.slice(0, 60).forEach(entry => { questionCounts[questionType(entry.question)]++ })
@@ -203,6 +203,7 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try { return localStorage.getItem('stillroom.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
   })
+  const [answerSound, setAnswerSound] = useState(answerSoundsEnabled)
   const location = useLocation()
   const navigate = useNavigate()
   const { screen, id: routeId } = resolveRoute(location.pathname)
@@ -259,6 +260,7 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null)
   const importDialogRef = useRef<HTMLDialogElement>(null)
   const promptRef = useRef<HTMLTextAreaElement>(null)
+  const promptDialogRef = useRef<HTMLElement>(null)
   const questionMapRef = useRef<HTMLDialogElement>(null)
   const finishDialogRef = useRef<HTMLDialogElement>(null)
   const questionStageRef = useRef<HTMLElement>(null)
@@ -270,6 +272,27 @@ export default function App() {
   useEffect(() => {
     if (jsonOpen) importDialogRef.current?.showModal()
   }, [jsonOpen])
+  useEffect(() => {
+    if (!promptOpen) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const dialog = promptDialogRef.current
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') ?? [])
+      .filter(element => element.getClientRects().length > 0)
+    focusable()[0]?.focus()
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setPromptOpen(false); return }
+      if (event.key !== 'Tab') return
+      const items = focusable()
+      if (!items.length) return
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus() }
+      else if (!event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus() }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      if (!document.querySelector('dialog[open]')) previous?.focus()
+    }
+  }, [promptOpen])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -532,7 +555,8 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not read this study JSON.') }
   }
   const score = (source: RunData) => source.exam.questions.reduce((total, q) => {
-    if (!source.committed.includes(q.id) || (q.choices.length > 0 ? source.answers[q.id] !== q.answer : source.selfGrades[q.id] !== 'met')) return total
+    const graded = source.committed.includes(q.id) || (source.mode === 'feedback' && q.choices.some(choice => choice.id === source.answers[q.id]))
+    if (!graded || (q.choices.length > 0 ? source.answers[q.id] !== q.answer : source.selfGrades[q.id] !== 'met')) return total
     const base = q.points ?? source.exam.pointsPerQuestion ?? 100
     const loss = q.hints.slice(0, source.hints[q.id] ?? 0).reduce((sum, h) => sum + h.cost, 0)
     return total + Math.max(0, base - loss)
@@ -580,7 +604,15 @@ export default function App() {
   const choicesHidden = !!current && isMultipleChoice && !committed && !!run?.exam.hideOptionsUntilWork && !run.revealedChoices.includes(current.id)
   const correctChoice = current?.choices.find(choice => choice.id === current.answer)
   const earned = current && run && committed && correct ? Math.max(0, (current.points ?? run.exam.pointsPerQuestion ?? 100) - current.hints.slice(0, run.hints[current.id] ?? 0).reduce((s, h) => s + h.cost, 0)) : 0
-  const choicesView = current && run && <div className="choices-list" role="group" aria-label={tr("Answer choices")}>{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; if (run.mode === 'feedback' && !chosen) playAnswerSound(isAnswer); updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
+  const choicesView = current && run && <div className="choices-list" role="group" aria-label={tr("Answer choices")}>{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => {
+    if (committed) return
+    if (run.mode === 'feedback' && !chosen) playAnswerSound(isAnswer)
+    updateRun(r => ({
+      ...r,
+      answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id },
+      ...(r.mode === 'feedback' ? { firstAnswers: { ...r.firstAnswers, [current.id]: r.firstAnswers?.[current.id] ?? (r.answers[current.id] || choice.id) } } : {}),
+    }))
+  }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
   const choiceReview = current?.choiceExplanations && current.choices.filter(choice => choice.id !== current.answer && current.choiceExplanations?.[choice.id]).map(choice => <div className="choice-review-row" key={choice.id}><div className="choice-review-label"><span>{tr("Wrong option")}{' '}{String.fromCharCode(65 + current.choices.indexOf(choice))}</span><Content className="wrong-choice-value" text={choice.text} /></div><Content className="choice-review-text" text={current.choiceExplanations?.[choice.id] ?? ''} /></div>)
   const questionMap = run && <><div className="question-map">{questionPages.items.map((question, pageIndex) => {
     const index = questionPages.offset + pageIndex
@@ -628,7 +660,8 @@ export default function App() {
           <button className="icon-button" title={tr("Increase font size")} aria-label={tr("Increase font size")} disabled={fontScale >= 1.2} onClick={() => setFontScale(size => Math.min(1.2, Math.round((size + 0.1) * 10) / 10))}><Plus size={14} /></button>
         </div>
         <button className="icon-button" title={tr("Exam JSON format")} aria-label={tr("Exam JSON format")} onClick={() => setJsonOpen(true)}><CircleHelp size={17} strokeWidth={1.7} /></button>
-        <button className="icon-button theme-toggle" title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
+        <button className="icon-button" title={tr(answerSound ? 'Mute answer sounds' : 'Turn on answer sounds')} aria-label={tr('Answer sounds')} aria-pressed={answerSound} onClick={() => { const next = !answerSound; setAnswerSoundsEnabled(next); setAnswerSound(next) }}>{answerSound ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
+        <button className="icon-button theme-toggle" title={tr(theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode')} aria-label={tr(theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode')} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
         <div className="topbar-navigation">
           <MathToolbox />
           <button className="secondary-button library-link" onClick={() => setScreen('library')}>{tr("Exams")}</button>
@@ -651,10 +684,14 @@ export default function App() {
         <Link aria-current={screen === 'statistics' ? 'page' : undefined} to="/statistics"><CheckCheck size={17} /><span>{tr("Progress")}</span></Link>
         <Link aria-current={screen === 'backup' ? 'page' : undefined} to="/backup"><Archive size={17} /><span>{tr("Workspace backup")}</span></Link>
       </nav>
+      <p className="mobile-nav-hint">{tr('Swipe to see more spaces')}</p>
       {dailySubjects.length > 0 && <div className="sidebar-daily-status"><b>{doneToday} {' '}{tr("of")}{' '}{todaysTasks.length}</b><span>{tr("daily questions done")}</span></div>}
     </aside>}
 
     {storageError && <p role="alert" className="storage-alert">{tr(storageError)}</p>}
+    {!ready && <main className="exam-library">{storageError
+      ? <button className="secondary-button" onClick={() => window.location.reload()}>{tr('Retry loading workspace')}</button>
+      : <p role="status">{tr('Loading your workspace…')}</p>}</main>}
     {(screen === 'lectures' || screen === 'lecture') && lectureStorageError && <p role="alert" className="storage-alert">{tr(lectureStorageError)}</p>}
     {updateAvailable && <div className="app-update">
       <p role="status">{updateError || 'A Stillroom update is ready.'}</p>
@@ -728,6 +765,7 @@ export default function App() {
       <h1>{tr("Study")}</h1>
       <section className="home-new-exam">
         <h2>{tr("New study session")}</h2>
+        <p className="home-workflow">{tr('Create a prompt, use it with your AI tool, then import the response to start practicing.')}</p>
         <div className="home-new-actions">
           <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>{tr("Build a prompt")}</button>
           <button className="secondary-button" onClick={openImport}>{tr("Import JSON")}</button>
@@ -744,14 +782,14 @@ export default function App() {
         </details>
       </section>
       <div className="home-sessions">
-        <section className="home-session">
-          <div><h2>{tr("Question of the Day")}</h2><p>{todaysTasks.length ? `${doneToday} of ${todaysTasks.length} done today` : tr("Set up one daily question per subject.")}</p></div>
-          <button className="secondary-button" onClick={openDaily}>{tr("Open daily questions")}{' '}<ArrowRight size={16} /></button>
-        </section>
         {pendingExam && <section className="home-session">
           <div><h2>{pendingExam.exam.title}</h2><p>{answeredCount(pendingExam)} {' '}{tr("of")}{' '}{pendingExam.exam.questions.length} {' '}{tr("answered")}</p></div>
           <button className="primary-button" onClick={() => resumeAttempt(pendingExam)}>{tr("Continue session")}{' '}<ArrowRight size={16} /></button>
         </section>}
+        <section className="home-session">
+          <div><h2>{tr("Question of the Day")}</h2><p>{todaysTasks.length ? `${doneToday} ${tr('of')} ${todaysTasks.length} ${tr('done today')}` : tr("Set up one daily question per subject.")}</p></div>
+          <button className="secondary-button" onClick={openDaily}>{tr("Open daily questions")}{' '}<ArrowRight size={16} /></button>
+        </section>
         <section className="home-session">
           <div><h2>{tr("Question review")}</h2><p>{pendingReview
             ? isFarsi() ? `${answeredCount(pendingReview)} از ${pendingReview.exam.questions.length} پاسخ داده شده` : `${answeredCount(pendingReview)} of ${pendingReview.exam.questions.length} answered`
@@ -887,12 +925,12 @@ export default function App() {
       }}>{tr("View a complete example format")}</button>
     </dialog>}
 
-    {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">{tr("Build a study prompt")}</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">{tr("Copy the prompt into your AI tool, then import the JSON it returns.")}</p><div className="prompt-fields">
+    {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section ref={promptDialogRef} className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">{tr("Build a study prompt")}</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">{tr("Copy the prompt into your AI tool, then import the JSON it returns.")}</p><div className="prompt-fields">
       <label className="prompt-style">{tr("Session type")}<select value={promptKind} onChange={event => { setPromptKind(event.target.value as 'exam' | 'lecture'); setPromptCopied(false) }}><option value="exam">{tr("Practice exam")}</option><option value="lecture">{tr("Smart Teacher Lecturing")}</option></select></label>
       {promptKind === 'lecture' ? <>
         <label>{tr("Topic or learning goal")}<input value={lecturePrompt.topic} onChange={event => setLecturePrompt(current => ({ ...current, topic: event.target.value }))} placeholder={tr("e.g. Discrete-time stability")} /></label>
         <label>{tr("Learner level")}<input value={lecturePrompt.level} onChange={event => setLecturePrompt(current => ({ ...current, level: event.target.value }))} placeholder={tr("e.g. First-year graduate engineering")} /></label>
-        <label>{tr("Lesson language")}<input value={lecturePrompt.language} onChange={event => setLecturePrompt(current => ({ ...current, language: event.target.value }))} placeholder={tr("e.g. Persian (fa-IR)")} /></label>
+        {!isFarsi() && <label>{tr("Lesson language")}<input value={lecturePrompt.language} onChange={event => setLecturePrompt(current => ({ ...current, language: event.target.value }))} placeholder={tr("e.g. Persian (fa-IR)")} /></label>}
         <label>{tr("Pages")}<input type="number" min={1} max={20} value={lecturePrompt.pages} aria-invalid={!promptReady} onChange={event => setLecturePrompt(current => ({ ...current, pages: event.target.value }))} /></label>
         {!promptReady && <p role="alert">{tr("Enter a whole number of pages from 1 to 20.")}</p>}
         <label className="prompt-style">{tr("Source notes (optional)")}<textarea value={lecturePrompt.notes} onChange={event => setLecturePrompt(current => ({ ...current, notes: event.target.value }))} /></label>

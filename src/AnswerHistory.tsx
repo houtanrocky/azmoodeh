@@ -16,6 +16,7 @@ export function AnswerHistory({ history }: { history: QuestionHistoryEntry[] }) 
     <Content text={entry.question.prompt} />
     <p><strong>{tr(entry.skipped ? 'Skipped' : resultLabels[entry.outcome])}</strong></p>
     <h3>{tr("Your answer")}</h3><Content text={entry.learnerAnswer || tr('Unanswered')} />
+    {entry.firstIncorrectAnswer !== undefined && entry.firstIncorrectAnswer !== entry.learnerAnswer && <><h3>{tr('First answer (incorrect)')}</h3><Content text={entry.firstIncorrectAnswer} /></>}
     {entry.writtenWork?.trim() && <><h3>{tr("Your notes")}</h3><Content text={entry.writtenWork} /></>}
     {(entry.outcome !== 'unanswered' || entry.skipped) && <><h3>{tr("Correct answer")}</h3><Content text={entry.question.choices.find(choice => choice.id === entry.question.answer)?.text || entry.question.expectedAnswer || ''} />
       {entry.question.explanation && <Content text={entry.question.explanation} />}</>}

@@ -31,13 +31,13 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
   const [copyStatus, setCopyStatus] = useState('')
   const promptRef = useRef<HTMLTextAreaElement>(null)
 
-  const incorrect = useMemo(() => history.filter(entry => entry.outcome === 'needs review'), [history])
+  const incorrect = useMemo(() => history.filter(entry => entry.outcome === 'needs review' || entry.firstIncorrectAnswer !== undefined), [history])
   const topics = useMemo(() => Array.from(new Map(incorrect.map(entry => [entry.topicKey, entry.topic]))).sort((a, b) => a[1].localeCompare(b[1])), [incorrect])
   const exams = useMemo(() => Array.from(new Set(incorrect.map(entry => entry.examTitle))).sort((a, b) => a.localeCompare(b)), [incorrect])
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     return incorrect.filter(entry => (!topic || entry.topicKey === topic) && (!exam || entry.examTitle === exam) && (!type || questionType(entry) === type) &&
-      (!query || [entry.question.prompt, entry.topic, entry.examTitle, entry.learnerAnswer, entry.question.choices.find(choice => choice.id === entry.question.answer)?.text, entry.question.expectedAnswer].some(value => value?.toLocaleLowerCase().includes(query))))
+      (!query || [entry.question.prompt, entry.topic, entry.examTitle, entry.learnerAnswer, entry.firstIncorrectAnswer, entry.question.choices.find(choice => choice.id === entry.question.answer)?.text, entry.question.expectedAnswer].some(value => value?.toLocaleLowerCase().includes(query))))
   }, [incorrect, search, topic, exam, type])
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -72,6 +72,7 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
     <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> {' '}{tr("Home")}</button>
     <h1>{tr("Incorrect answers")}</h1>
     <p>{tr("Search your incorrect answers and select questions to build a practice exam.")}</p>
+    <p>{tr('Questions you corrected after an initial wrong answer are included too.')}</p>
     <div className="mistakes-filters">
       <label>{tr("Search")}<input type="search" value={search} onChange={event => changeFilter(setSearch, event.target.value)} placeholder={tr("Question, answer, topic or exam")} /></label>
       <label>{tr("Topic")}<select value={topic} onChange={event => changeFilter(setTopic, event.target.value)}><option value="">{tr("All topics")}</option>{topics.map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}</select></label>

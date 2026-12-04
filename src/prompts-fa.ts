@@ -8,7 +8,7 @@ const technicalPersian = 'سبک نگارش: به فارسی تخصصیِ رای
 const hints = [12, 24, 38].map((cost, index) => ({ label: ['اشاره', 'راهنمایی', 'سرنخ پایانی'][index], text: 'راهنمایی تدریجی', cost }))
 
 export function examPromptFa(spec: PromptSpec, instructions: string) {
-  const subject = spec.subject === 'Advanced linear algebra' || spec.subject === 'Infer the subject from the learner material' ? 'موضوع را از مطالب یادگیرنده تعیین کنید' : spec.subject
+  const subject = spec.subject === 'Infer the subject from the learner material' ? 'موضوع را از مطالب یادگیرنده تعیین کنید' : spec.subject
   const types = Object.entries(spec.questionCounts).filter(([, count]) => count > 0)
   const total = types.reduce((sum, [, count]) => sum + count, 0)
   const sample = {

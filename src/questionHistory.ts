@@ -12,6 +12,8 @@ export function questionHistory(attempts: RunData[]) {
       const multipleChoice = question.choices.length > 0
       const submitted = committed.has(id)
       const choice = question.choices.find(option => option.id === attempt.answers[id])
+      const firstChoice = attempt.mode === 'feedback' ? question.choices.find(option => option.id === attempt.firstAnswers?.[id]) : undefined
+      const firstIncorrectAnswer = firstChoice && firstChoice.id !== question.answer ? firstChoice.text : undefined
       const response = attempt.responses[id]
       let outcome: Outcome = 'unanswered'
       if (multipleChoice && choice && (submitted || attempt.mode === 'feedback')) {
@@ -32,8 +34,9 @@ export function questionHistory(attempts: RunData[]) {
         outcome,
         hintsUsed,
         skipped,
-        practice: outcome === 'needs review' || skipped || hintsUsed > 0,
+        practice: outcome === 'needs review' || skipped || hintsUsed > 0 || firstIncorrectAnswer !== undefined,
         learnerAnswer: multipleChoice ? choice?.text : response,
+        firstIncorrectAnswer,
         writtenWork: attempt.work[id],
       }
     })
@@ -59,7 +62,7 @@ export function buildReview(attempts: RunData[]) {
     }
   }
 
-  const priority = (entry: QuestionHistoryEntry) => Number(entry.outcome === 'needs review' || entry.skipped)
+  const priority = (entry: QuestionHistoryEntry) => Number(entry.outcome === 'needs review' || entry.skipped || entry.firstIncorrectAnswer !== undefined)
   const selected = [...latest.values()].filter(({ entry }) => entry.practice)
     .sort((a, b) => priority(b.entry) - priority(a.entry) || a.updated - b.updated)
     .slice(0, reviewLimit)
@@ -67,7 +70,7 @@ export function buildReview(attempts: RunData[]) {
   const questions = selected.map(({ entry, points }, index) => {
     const id = `review-${index + 1}`
     previous[id] = {
-      answer: typeof entry.learnerAnswer === 'string' ? entry.learnerAnswer : undefined,
+      answer: entry.firstIncorrectAnswer ?? entry.learnerAnswer,
       work: typeof entry.writtenWork === 'string' ? entry.writtenWork : undefined,
     }
     return { ...entry.question, id, points, topic: entry.topic }
@@ -101,6 +104,7 @@ export function mistakeSource(entries: QuestionHistoryEntry[]) {
     outcome: entry.skipped ? 'skipped' : entry.outcome,
     hintsUsed: entry.hintsUsed,
     learnerAnswer: entry.outcome === 'unanswered' ? undefined : entry.learnerAnswer,
+    firstIncorrectAnswer: entry.firstIncorrectAnswer,
     writtenWork: entry.writtenWork,
     modelAnswer: modelAnswer(entry.question),
     explanation: entry.question.explanation,

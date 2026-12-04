@@ -1,9 +1,9 @@
-import { tr } from './i18n'
+import { isFarsi, tr } from './i18n'
 import { Link } from 'react-router-dom'
 import { itemPath } from './routes'
 import { Pagination, usePagination } from './Pagination'
 import { ArrowLeft, ArrowRight, Copy } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { makeLecturePrompt } from './lecture'
 import type { LectureSession } from './workspace'
 
@@ -24,13 +24,20 @@ export default function LectureSetup({ sessions, onSample, onFarsiSample, onImpo
   const output = useRef<HTMLTextAreaElement>(null)
   const pages = Number(count)
   const validPages = Number.isInteger(pages) && pages >= 1 && pages <= 20
-  const prompt = validPages ? makeLecturePrompt(topic, level, language, pages, notes) : ''
+  const farsi = isFarsi()
+  const fields = useMemo(() => ({ topic, level, language, pages, notes }), [topic, level, language, pages, notes])
+  const previewFields = useDeferredValue(fields)
+  const prompt = useMemo(() => validPages
+    ? makeLecturePrompt(previewFields.topic, previewFields.level, previewFields.language, previewFields.pages, previewFields.notes)
+    : '', [validPages, previewFields, farsi])
 
   async function copy() {
+    const currentPrompt = makeLecturePrompt(topic, level, language, pages, notes)
     try {
-      await navigator.clipboard.writeText(prompt)
+      await navigator.clipboard.writeText(currentPrompt)
       setStatus('Prompt copied.')
     } catch {
+      if (output.current) output.current.value = currentPrompt
       output.current?.focus()
       output.current?.select()
       setStatus('Prompt selected. Use your device’s copy shortcut.')
@@ -52,7 +59,7 @@ export default function LectureSetup({ sessions, onSample, onFarsiSample, onImpo
       <div className="prompt-fields lecture-fields" onChange={() => setStatus('')}>
         <label>{tr("Topic or learning goal")}{' '}<input value={topic} onChange={event => setTopic(event.target.value)} placeholder={tr("e.g. Discrete-time stability")} /></label>
         <label>{tr("Learner level")}{' '}<input value={level} onChange={event => setLevel(event.target.value)} placeholder={tr("e.g. First-year graduate engineering")} /></label>
-        <label>{tr("Lesson language")}{' '}<input value={language} onChange={event => setLanguage(event.target.value)} placeholder={tr("e.g. Persian (fa-IR)")} /></label>
+        {!farsi && <label>{tr("Lesson language")}{' '}<input value={language} onChange={event => setLanguage(event.target.value)} placeholder={tr("e.g. Persian (fa-IR)")} /></label>}
         <label>{tr("Pages")}{' '}<input type="number" min={1} max={20} value={count} aria-invalid={!validPages} onChange={event => setCount(event.target.value)} /></label>
         <label className="lecture-wide">{tr("Source notes")}{' '}<small>{tr("(optional)")}</small><textarea value={notes} onChange={event => setNotes(event.target.value)} /></label>
         <label className="lecture-wide">{tr("Generated prompt")}{' '}<textarea ref={output} className="prompt-preview" readOnly value={prompt} /></label>

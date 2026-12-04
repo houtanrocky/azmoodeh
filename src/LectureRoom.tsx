@@ -291,7 +291,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
         }}>
           {display({ ...option, id }, 'lecture-option-text')}
           <button type="button" className="secondary-button" aria-labelledby={id} disabled={reply !== undefined}
-            aria-pressed={reply === index} onClick={() => choose(index)}>{reply === index ? 'Chosen' : 'Choose'}</button>
+            aria-pressed={reply === index} onClick={() => choose(index)}>{reply === index ? tr('Chosen') : tr('Choose')}</button>
         </div>
       })}
     </div>
@@ -312,7 +312,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
         {canShowHint &&
           <button className="secondary-button" onClick={() => showFollowUpHint(turn, followUp)}>{hints.length ? tr("Show another hint") : tr("Show a hint")}</button>}
       </div>}
-      {choices(followUp.options, progress?.reply, `follow-options-${turn}`, index => answerFollowUp(turn, followUp, index), 'Answer the follow-up')}
+      {choices(followUp.options, progress?.reply, `follow-options-${turn}`, index => answerFollowUp(turn, followUp, index), tr('Answer the follow-up'))}
       {feedback.length > 0 && <section className="lecture-feedback" id={`follow-feedback-${turn}`} aria-label={tr("Follow-up feedback")} tabIndex={-1}>
         <h2>{tr("Follow-up feedback")}</h2>
         {feedback.map(line => display(line))}
@@ -367,7 +367,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
     /> : null}
     <div className="lecture-main">
     {!current ? <section className="lecture-complete">
-      <p>{tr("You've worked through all")}{' '}{lecture.pages.length} {lecture.pages.length === 1 ? 'page' : 'pages'}.</p>
+      <p>{tr("You've worked through all")}{' '}{lecture.pages.length} {tr(lecture.pages.length === 1 ? 'page' : 'pages')}.</p>
       <button className="secondary-button" onClick={() => navigate(page - 1)}>{tr("Review last page")}</button>
       <button className="primary-button" onClick={onLeave}>{tr("Back to lectures")}{' '}<ArrowRight size={15} /></button>
     </section> : <>
@@ -390,11 +390,11 @@ export default function LectureRoom({ session, onChange, onLeave }: {
             narration.selectVoice(event.target.value)
             setReadNewTurns(false)
           }}>
-            {narration.browserAvailable && <optgroup label="Browser voices">
+            {narration.browserAvailable && <optgroup label={tr('Browser voices')}>
               <option value="">{tr("Automatic (browser)")}</option>
               {narration.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
             </optgroup>}
-            {narration.neuralEnabled && <optgroup label="Azure neural voices">
+            {narration.neuralEnabled && <optgroup label={tr('Azure neural voices')}>
               {narration.neuralVoices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
             </optgroup>}
           </select></label>}
@@ -437,7 +437,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
           return <section key={`${page}-${turn}`} id={`beat-${turn}`} className="lecture-turn" tabIndex={-1} aria-label={masteryAnswer !== undefined ? tr("Mastery check") : beat.kind === 'teach' ? tr("Teacher") : tr("Teacher asks")}>
             {masteryAnswer !== undefined && <h2 className="lecture-check-title">{tr("Mastery check")}</h2>}
             <div dir="auto">{openingLines.map(line => display(line))}</div>
-            {beat.kind === 'choice' && choices(beat.options, reply, `options-${turn}`, index => reveal(turn, index), 'Choose a response')}
+            {beat.kind === 'choice' && choices(beat.options, reply, `options-${turn}`, index => reveal(turn, index), tr('Choose a response'))}
             {beat.kind === 'reflect' && <div className="lecture-reflection">
               {reply === undefined ? <>
                 <label htmlFor={`reflection-${turn}`}>{tr("Your reasoning")}{' '}<small>{tr("(optional)")}</small></label>
@@ -459,7 +459,7 @@ export default function LectureRoom({ session, onChange, onLeave }: {
             {feedbackLines.length > 0 && <section className="lecture-feedback" id={`feedback-${turn}`} aria-label={tr("Teacher response")} tabIndex={-1}>
               <h2>{masteryAnswer !== undefined
                 ? (typeof reply === 'number' && reply + 1 === masteryAnswer ? tr("Correct") : tr("Needs review"))
-                : beat.kind === 'reflect' ? "Teacher's reasoning" : tr("Teacher response")}</h2>
+                : beat.kind === 'reflect' ? tr("Teacher's reasoning") : tr("Teacher response")}</h2>
               <div dir="auto">{feedbackLines.map(line => display(line))}</div>
             </section>}
             {peerReactions.length > 0 && <section className="lecture-discussion lecture-reactions" aria-label={tr("Classmate reactions")}>

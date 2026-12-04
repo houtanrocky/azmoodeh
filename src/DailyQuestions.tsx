@@ -35,7 +35,8 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [guidance, setGuidance] = useState('')
-  const [raw, setRaw] = useState('')
+  // Keep each unsaved import separate when the learner switches dates or subjects.
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [subjectError, setSubjectError] = useState('')
   const [copied, setCopied] = useState('')
@@ -53,6 +54,8 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
   const history = useMemo(() => dailyHistory(attempts), [attempts])
   const records = (item: DailyQuestion | undefined) => item ? history.get(JSON.stringify([item.id, item.version])) ?? [] : []
   const question = subjectQuestions.get(day)
+  const draftKey = subject ? questionKey(subject.id, day) : ''
+  const raw = drafts[draftKey] ?? ''
   const runs = records(question)
   const status = dailyStatus(question, runs)
   const latest = runs[0]
@@ -61,7 +64,6 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
 
   function select(subjectId: string, day: string) {
     onSelect({ subjectId, day })
-    setRaw('')
     setError('')
     setCopied('')
   }
@@ -102,7 +104,11 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
     try {
       const question = parseDailyQuestion(raw, subject.name, day)
       await onAddQuestion({ id: questionKey(subject.id, day), subjectId: subject.id, day, version: crypto.randomUUID(), question })
-      setRaw('')
+      setDrafts(previous => {
+        const next = { ...previous }
+        delete next[draftKey]
+        return next
+      })
     } catch (error) {
       setError(error instanceof DOMException && error.name === 'ConstraintError'
         ? 'A question is already saved for this subject and date. Reopen Question of the Day to see it.'
@@ -148,7 +154,11 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
             }}><RotateCcw size={14} /> {' '}{tr("New variation")}</button>
           </div>
           {copied && <p role="status">{tr(copied)}</p>}
-          <label>{tr("Daily question JSON")}<textarea value={raw} onChange={event => { setRaw(event.target.value); setError('') }} rows={5} spellCheck={false} /></label>
+          <label>{tr("Daily question JSON")}<textarea value={raw} onChange={event => {
+            const value = event.target.value
+            setDrafts(previous => ({ ...previous, [draftKey]: value }))
+            setError('')
+          }} rows={5} spellCheck={false} /></label>
           {error && <p role="alert">{tr(error)}</p>}
           <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>{tr("Save daily question")}</button>
         </>}
@@ -168,7 +178,7 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
             const status = dailyStatus(item, records(item))
             return <button type="button" key={date} data-status={status} aria-current={date === today ? 'date' : undefined}
               aria-pressed={date === day} disabled={date > today || saving}
-              aria-label={`${dateLabel.format(fromDay(date))}, ${date === today ? 'today, ' : ''}${date > today ? 'Upcoming' : statusLabels[status]}`}
+              aria-label={`${dateLabel.format(fromDay(date))}, ${date === today ? `${tr('today')}, ` : ''}${tr(date > today ? 'Upcoming' : statusLabels[status])}`}
               onClick={() => select(subject.id, date)}>
               {i + 1}
               {status === 'solved' ? <Check size={12} aria-hidden="true" /> : status === 'later' ? <Clock3 size={11} aria-hidden="true" /> : status !== 'missing' ? <i aria-hidden="true" /> : null}

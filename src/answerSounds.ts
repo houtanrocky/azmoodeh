@@ -1,11 +1,25 @@
 // Reuse one audio context so repeated answers do not exhaust browser resources.
 let context: AudioContext | undefined
+const soundPreferenceKey = 'stillroom.answerSounds'
+
+export function answerSoundsEnabled() {
+  try { return localStorage.getItem(soundPreferenceKey) !== 'off' } catch { return true }
+}
+
+export function setAnswerSoundsEnabled(enabled: boolean) {
+  try { localStorage.setItem(soundPreferenceKey, enabled ? 'on' : 'off') } catch { /* Keep the current setting in memory. */ }
+  soundsEnabled = enabled
+}
+
+let soundsEnabled = answerSoundsEnabled()
 
 export function playAnswerSound(correct: boolean) {
+  if (!soundsEnabled) return
   try {
     context ??= new AudioContext()
     const audio = context
     const play = () => {
+      if (!soundsEnabled) return
       try {
         const now = audio.currentTime
         const tone = audio.createOscillator()
