@@ -324,14 +324,17 @@ export default function App() {
     ? [resultAttempt, ...library.filter(item => item.id !== resultAttempt.id)]
     : library), [library, resultAttempt])
   const topics = useMemo(() => topicStatistics(history), [history])
-  const mistakes = purpose === 'mistakes' ? history.filter(entry => entry.practice) : []
-  const pickedMistakes = mistakes.filter(entry => selectedMistakes.includes(entry.key))
+  const mistakes = useMemo(() => purpose === 'mistakes' ? history.filter(entry => entry.practice) : [], [history, purpose])
+  const pickedMistakes = useMemo(() => {
+    const selected = new Set(selectedMistakes)
+    return mistakes.filter(entry => selected.has(entry.key))
+  }, [mistakes, selectedMistakes])
   const mistakePages = usePagination(mistakes.filter(entry => !mistakeTopic || entry.topicKey === mistakeTopic))
   const source = sourceDrafts[purpose] ?? ''
   const purposeDetails = studyPurposes[purpose]
   const lecturePages = Number(lecturePrompt.pages)
   const promptReady = promptKind === 'lecture' ? Number.isInteger(lecturePages) && lecturePages >= 1 && lecturePages <= 20 : purpose === 'mistakes' ? pickedMistakes.length > 0 : purpose === 'general' || Boolean(source.trim())
-  const prompt = promptOpen && promptReady ? promptKind === 'lecture' ? makeLecturePrompt(lecturePrompt.topic, lecturePrompt.level, lecturePrompt.language, lecturePages, lecturePrompt.notes) : makePrompt({
+  const makeCurrentPrompt = () => promptOpen && promptReady ? promptKind === 'lecture' ? makeLecturePrompt(lecturePrompt.topic, lecturePrompt.level, lecturePrompt.language, lecturePages, lecturePrompt.notes) : makePrompt({
     ...promptSpec,
     subject: promptSpec.subject.trim() || (purpose === 'general' ? defaultPrompt.subject : 'Infer the subject from the learner material'),
     goal: promptSpec.goal.trim() || (purpose === 'general' ? defaultPrompt.goal : purposeDetails.label),
@@ -339,6 +342,16 @@ export default function App() {
     style: promptSpec.style.trim() || (purpose === 'general' ? defaultPrompt.style : 'Follow the study purpose'),
   }, studyInstructions(purpose, purpose === 'mistakes' ? mistakeSource(pickedMistakes) : source,
     relatedness, nextSessionClues, promptSpec.includeStudyGuide)) : ''
+
+  const [prompt, setPrompt] = useState('')
+  useEffect(() => {
+    if (!promptOpen || !promptReady) {
+      setPrompt('')
+      return
+    }
+    const timer = window.setTimeout(() => setPrompt(makeCurrentPrompt()), 200)
+    return () => window.clearTimeout(timer)
+  }, [promptOpen, promptReady, promptKind, lecturePrompt, lecturePages, promptSpec, purpose, source, pickedMistakes, relatedness, nextSessionClues, language])
 
   useEffect(() => { setPromptCopied(false) }, [prompt])
 
@@ -352,10 +365,12 @@ export default function App() {
   }
 
   const copyPrompt = async () => {
-    if (!prompt) return
+    const currentPrompt = makeCurrentPrompt()
+    if (!currentPrompt) return
     try {
-      await navigator.clipboard.writeText(prompt)
+      await navigator.clipboard.writeText(currentPrompt)
     } catch {
+      if (promptRef.current) promptRef.current.value = currentPrompt
       promptRef.current?.select()
       if (!document.execCommand('copy')) return
     }
