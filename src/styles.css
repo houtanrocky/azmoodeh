@@ -1424,6 +1424,8 @@ a:focus-visible { outline: 3px solid #9cb39e; outline-offset: 3px; }
 [dir='rtl'] .choice, [dir='rtl'] .map-item { text-align: right; }
 [dir='rtl'] .choice-review-text { padding-left: 0; padding-right: 12px; border-left: 0; border-right: 2px solid var(--line); }
 [dir='rtl'] .session-hints li { border-left: 0; border-right: 2px solid var(--line); }
+/* Navigation follows the interface direction, including back and previous controls. */
+:root:dir(rtl) :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right) { transform: scaleX(-1); }
 [dir='rtl'] .katex, [dir='rtl'] .katex-display, [dir='rtl'] code, [dir='rtl'] pre { direction: ltr; unicode-bidi: isolate; }
 [lang='fa'] body, [lang='fa'] button, [lang='fa'] input, [lang='fa'] select, [lang='fa'] textarea { font-family: Tahoma, 'Segoe UI', sans-serif; letter-spacing: normal; }
 [lang='fa'] :is(h1, h2, h3, .topic-tag, .rail-label, .sidebar-heading, .prompt-fields label, .question-number, .review-heading) { font-family: Tahoma, 'Segoe UI', sans-serif; letter-spacing: normal; line-height: 1.6; }
