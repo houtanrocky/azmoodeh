@@ -1,3 +1,5 @@
+import { AnswerHistory, MistakesPage } from './AnswerHistory'
+import { defaultPrompt, makePrompt, type PromptSpec } from './examPrompt'
 import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
@@ -17,10 +19,8 @@ import { dailyTasks, localDay, recordDailySolve, type DailyAttempt, type DailyQu
 import DailyQuestions from './DailyQuestions'
 import { DailyCelebration, DailyReminder } from './DailyChecklist'
 
-type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup' | 'daily'
+type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup' | 'daily' | 'mistakes'
 export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
-type PromptSpec = { subject: string; goal: string; level: string; mode: Exam['mode']; style: string; hideOptionsUntilWork: boolean; includeReferences: boolean; includeStudyGuide: boolean; questionCounts: Record<QuestionType, number>; choicesPerQuestion: number }
-const defaultPrompt: PromptSpec = { subject: 'Advanced linear algebra', goal: 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.', level: 'Advanced graduate', mode: 'washback', style: 'Difficult but fair. Favor proof insight, counterexamples, subtle assumptions, and calculations that reveal conceptual gaps.', hideOptionsUntilWork: false, includeReferences: false, includeStudyGuide: false, questionCounts: { 'multiple-choice': 0, 'short-answer': 6, 'free-response': 0, proof: 4 }, choicesPerQuestion: 4 }
 const questionType = (q: Question): QuestionType => q.type ?? (q.choices.length ? 'multiple-choice' : 'short-answer')
 const fmtTime = (n: number) => `${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 const RichText = lazy(() => import('./RichText'))
@@ -86,57 +86,6 @@ function SafeDiagram({ diagram }: { diagram: any }) {
   if (typeof diagram.viewBox !== 'string' || !/^0 0 [\d.]+ [\d.]+$/.test(diagram.viewBox) || !Array.isArray(diagram.elements)) return null
   return <figure className="explanation-diagram"><figcaption>{String(diagram.title || 'Diagram')}</figcaption><svg viewBox={diagram.viewBox} role="img" aria-label={String(diagram.title || 'Explanation diagram')}>{diagram.elements.slice(0, 100).map((el: any, i: number) => { if (!allowed.has(el.shape)) return null; const props = Object.fromEntries(attrs.filter(k => el[k] !== undefined && (typeof el[k] === 'number' || (['fill','stroke','d','points'].includes(k) && typeof el[k] === 'string'))).map(k => [k, el[k]])); return el.shape === 'text' ? <text key={i} {...props}>{String(el.text || '').slice(0, 80)}</text> : el.shape === 'line' ? <line key={i} {...props} /> : el.shape === 'circle' ? <circle key={i} {...props} /> : el.shape === 'rect' ? <rect key={i} {...props} /> : el.shape === 'path' ? <path key={i} {...props} /> : <polygon key={i} {...props} /> })}</svg></figure>
 }
-function makePrompt(spec: PromptSpec, instructions: string) {
-  const total = Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)
-  const selectedTypes = (Object.keys(spec.questionCounts) as QuestionType[]).filter(type => spec.questionCounts[type] > 0)
-  const sampleQuestion = (type: QuestionType) => type === 'multiple-choice' ? {
-    id: `q-${type}`, type, topic: spec.subject, difficulty: 'deep', points: 100,
-    prompt: 'Write the full question here. Use Markdown and $LaTeX$ for mathematical notation.',
-    choices: Array.from({ length: spec.choicesPerQuestion }, (_, i) => ({ id: String.fromCharCode(97 + i), text: `Plausible answer ${i + 1}` })),
-    answer: 'a', explanation: 'Explain the reasoning step by step using LaTeX for mathematical expressions.',
-    choiceExplanations: Object.fromEntries(Array.from({ length: spec.choicesPerQuestion - 1 }, (_, i) => [String.fromCharCode(98 + i), 'Explain specifically why this distractor is incorrect.'])),
-    hints: spec.mode === 'washback' ? [{ label: 'Nudge', text: 'A small conceptual nudge.', cost: 12 }, { label: 'Structure', text: 'A useful theorem or intermediate step.', cost: 24 }, { label: 'Near the result', text: 'A strong final clue.', cost: 38 }] : [],
-  } : {
-    id: `q-${type}`, type, topic: spec.subject, difficulty: 'deep', points: 100,
-    prompt: type === 'proof' ? 'Prove the stated claim, making every hypothesis and logical step explicit.' : 'Write a complete solution. Use Markdown and $LaTeX$ for mathematical notation.',
-    expectedAnswer: 'Write a complete model solution here, using LaTeX for mathematical expressions.',
-    rubric: 'List the mathematical steps and criteria required for full credit.',
-    explanation: 'Add any further reasoning or common pitfalls.',
-    hints: spec.mode === 'washback' ? [{ label: 'Nudge', text: 'A small conceptual nudge.', cost: 12 }, { label: 'Structure', text: 'A useful theorem or intermediate step.', cost: 24 }, { label: 'Near the result', text: 'A strong final clue.', cost: 38 }] : [],
-  }
-  const sample = {
-    title: `${spec.subject}: practice set`,
-    subtitle: `A focused ${spec.level.toLowerCase()} practice set.`,
-    subject: spec.subject,
-    mode: spec.mode,
-    pointsPerQuestion: 100,
-    hideOptionsUntilWork: spec.hideOptionsUntilWork,
-    ...(spec.includeStudyGuide ? { studyGuide: 'A concise guide to the concepts and prerequisites needed for these questions, shown before the questions.' } : {}),
-    ...(spec.includeReferences ? { readingReferences: ['Book title, chapter, and relevant section'] } : {}),
-    questions: selectedTypes.map(sampleQuestion),
-  }
-  return [
-    'You are an expert exam author and careful subject-matter reviewer.',
-    'Create the requested exam and return exactly one valid JSON object matching the schema below. Output JSON only: no introduction, explanation, Markdown code fence, or trailing text.',
-    instructions,
-    `SUBJECT / TOPIC: ${spec.subject}`,
-    `LEARNING GOAL: ${spec.goal}`,
-    `LEVEL: ${spec.level}`,
-    `QUESTION COUNT: exactly ${total}`,
-    `EXAM MODE: ${spec.mode}`,
-    `QUESTION STYLE: ${spec.style}`,
-    'TOPIC LABELS: Give every question a nonempty topic string naming the concept or skill it tests. Use short, reusable labels. Reuse the same spelling and wording for the same skill across questions and retain relevant source labels when available.',
-    spec.includeReferences ? 'READING REFERENCES: Include readingReferences as an array of reliable textbooks with exact chapter and section numbers relevant to this exam. Verify titles and section names; do not invent citations. This is optional supporting material, not a substitute for the questions.' : '',
-    spec.includeStudyGuide ? 'STUDY GUIDE: Include studyGuide as a concise Markdown string summarizing the concepts, definitions, and prerequisite results needed to approach the questions. It will be shown to the student before the questions, and the student can navigate back and forth between it and the questions.' : '',
-    `QUESTION FORMATS AND EXACT COUNTS: ${selectedTypes.map(type => `${type}: exactly ${spec.questionCounts[type]}`).join('; ')}. Produce exactly ${total} questions with those exact per-type counts. Do not replace one type with another or add extra questions. Every question must include a type field set to one of: ${selectedTypes.join(', ')}. Multiple-choice items use choices, answer, explanation, and choiceExplanations, with exactly ${spec.choicesPerQuestion} choices. Written items have no choices and use expectedAnswer and rubric. Short-answer expects a concise response; free-response expects a full explanation or derivation; proof requests a rigorous proof.\n\nCONTENT QUALITY RULES:\n- Make every question self-contained, mathematically correct, appropriate to ${spec.level}, and aligned to the stated learning goal.\n- State the correct answer or model solution first in the review. The app displays it before explanation and rubric.\n- Write all mathematical expressions in delimited LaTeX ($inline$ or $$display$$), including prompts, options, expected answers, rubrics, and distractor analysis, so formulas render on the page. Use Markdown where helpful.\n- Use unique string question IDs and unique string choice IDs within each multiple-choice question. The multiple-choice answer field must exactly equal the ID of its correct choice.\n- Match the schema exactly: exam fields title, subtitle, subject, mode, pointsPerQuestion, hideOptionsUntilWork, studyGuide, readingReferences, questions; question fields id, type, topic, difficulty, points, prompt, choices, answer, expectedAnswer, rubric, explanation, choiceExplanations, hints; choice fields id and text; hint fields label, text, and numeric cost. Omit fields that do not apply to a question type. Set hideOptionsUntilWork exactly to ${spec.hideOptionsUntilWork}; it hides choices until the learner records written work on multiple-choice items. Do not add extra fields or any prose outside the JSON.`,
-    spec.mode === 'washback'
-      ? 'WASHBACK RULES: Include exactly three ordered hints per question with costs 12, 24, and 38. Make each hint progressively more informative, but do not state the answer or make the question trivial before the final hint.'
-      : 'FEEDBACK RULES: Set hints to an empty array for each question. Make the explanation informative enough for immediate feedback after a choice.',
-    `JSON SHAPE EXAMPLES (one example for every selected type; replace sample content and produce exactly ${total} questions with the type counts above):`,
-    JSON.stringify(sample, null, 2),
-  ].filter(Boolean).join('\n\n')
-}
-
 function makeFollowUpPrompt(run: RunData, missed: QuestionHistoryEntry[], spec: PromptSpec, additional: string) {
   const source = mistakeSource(missed).map((item, index) => {
     const { question } = missed[index]
@@ -164,7 +113,7 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
   const [spec, setSpec] = useState<PromptSpec>(() => {
     const questionCounts = { 'multiple-choice': 0, 'short-answer': 0, 'free-response': 0, proof: 0 }
     missed.slice(0, 60).forEach(entry => { questionCounts[questionType(entry.question)]++ })
-    return { ...defaultPrompt, mode: run.mode, hideOptionsUntilWork: Boolean(run.exam.hideOptionsUntilWork && questionCounts['multiple-choice']), questionCounts }
+    return { ...defaultPrompt, mode: run.mode, hideOptionsUntilWork: Boolean(run.exam.hideOptionsUntilWork), questionCounts }
   })
   const [additional, setAdditional] = useState('')
   const prompt = promptOpen ? makeFollowUpPrompt(run, missed, spec, additional) : ''
@@ -195,14 +144,13 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
               setSpec(current => {
                 const otherTotal = Object.entries(current.questionCounts).reduce((sum, [key, count]) => sum + (key === type ? 0 : count), 0)
                 const count = Math.max(otherTotal ? 0 : 1, Math.min(60 - otherTotal, Number.isFinite(value) ? value : 1))
-                return { ...current, hideOptionsUntilWork: type === 'multiple-choice' && count === 0 ? false : current.hideOptionsUntilWork, questionCounts: { ...current.questionCounts, [type]: count } }
+                return { ...current, hideOptionsUntilWork: current.hideOptionsUntilWork, questionCounts: { ...current.questionCounts, [type]: count } }
               })
               setCopyStatus('')
             }} /></label>)}</div></div>
             <label>Exam mode<select value={spec.mode} onChange={event => setSpec(current => ({ ...current, mode: event.target.value as Exam['mode'] }))}><option value="washback">Washback (hints cost points)</option><option value="feedback">Feedback (check and revise as you go)</option></select></label>
-            {spec.questionCounts['multiple-choice'] > 0 && <label>Options per multiple-choice question<input type="number" min={2} max={8} value={spec.choicesPerQuestion} onChange={event => setSpec(current => ({ ...current, choicesPerQuestion: Math.max(2, Math.min(8, Number(event.target.value) || 2)) }))} /></label>}
             <label className="prompt-style">Anything else? (optional)<textarea rows={2} value={additional} onChange={event => setAdditional(event.target.value)} placeholder="Add a preference for your practice exam" /></label>
-            <label className="prompt-check"><input type="checkbox" checked={spec.hideOptionsUntilWork} disabled={spec.questionCounts['multiple-choice'] === 0} onChange={event => setSpec(current => ({ ...current, hideOptionsUntilWork: event.target.checked }))} /><span><b>Solve before seeing choices</b></span></label>
+            <label className="prompt-check"><input type="checkbox" checked={spec.hideOptionsUntilWork} onChange={event => setSpec(current => ({ ...current, hideOptionsUntilWork: event.target.checked }))} /><span><b>Solve before seeing choices</b></span></label>
             <label className="prompt-check"><input type="checkbox" checked={spec.includeReferences} onChange={event => setSpec(current => ({ ...current, includeReferences: event.target.checked }))} /><span><b>Suggest books and chapters</b></span></label>
             <label className="prompt-check"><input type="checkbox" checked={spec.includeStudyGuide} onChange={event => setSpec(current => ({ ...current, includeStudyGuide: event.target.checked }))} /><span><b>Include a short study guide</b></span></label>
           </div>
@@ -222,7 +170,7 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
       <tbody>{history.map((entry, index) => <tr key={entry.key} data-outcome={entry.outcome}>
         <th scope="row">{index + 1}</th>
         <td><Content text={entry.question.prompt} /></td>
-        <td>{entry.skipped ? 'Skipped' : resultLabels[entry.outcome]}</td>
+        <td>{entry.skipped ? 'Skipped' : resultLabels[entry.outcome]}<details><summary>Review answer</summary><AnswerHistory history={[entry]} /></details></td>
       </tr>)}</tbody>
     </table>
   </>
@@ -324,7 +272,7 @@ export default function App() {
   const updateQuestionCount = (type: QuestionType, value: number) => setPromptSpec(spec => {
     const otherTotal = Object.entries(spec.questionCounts).reduce((sum, [key, count]) => sum + (key === type ? 0 : count), 0)
     const nextValue = otherTotal === 0 ? Math.max(1, value) : value
-    return { ...spec, hideOptionsUntilWork: type === 'multiple-choice' && nextValue === 0 ? false : spec.hideOptionsUntilWork, questionCounts: { ...spec.questionCounts, [type]: Math.max(0, Math.min(60 - otherTotal, Number.isFinite(nextValue) ? nextValue : 1)) } }
+    return { ...spec, hideOptionsUntilWork: spec.hideOptionsUntilWork, questionCounts: { ...spec.questionCounts, [type]: Math.max(0, Math.min(60 - otherTotal, Number.isFinite(nextValue) ? nextValue : 1)) } }
   })
 
   const [library, setLibrary] = useState<RunData[]>([])
@@ -525,7 +473,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not read this study JSON.') }
   }
   const score = (source: RunData) => source.exam.questions.reduce((total, q) => {
-    if (!source.committed.includes(q.id) || (questionType(q) === 'multiple-choice' ? source.answers[q.id] !== q.answer : source.selfGrades[q.id] !== 'met')) return total
+    if (!source.committed.includes(q.id) || (q.choices.length > 0 ? source.answers[q.id] !== q.answer : source.selfGrades[q.id] !== 'met')) return total
     const base = q.points ?? source.exam.pointsPerQuestion ?? 100
     const loss = q.hints.slice(0, source.hints[q.id] ?? 0).reduce((sum, h) => sum + h.cost, 0)
     return total + Math.max(0, base - loss)
@@ -533,7 +481,7 @@ export default function App() {
   const maxScore = run?.exam.questions.reduce((sum, q) => sum + (q.points ?? run.exam.pointsPerQuestion ?? 100), 0) ?? 0
   const submit = (q: Question, skipped = false) => {
     if (!run || run.committed.includes(q.id)) return
-    if (questionType(q) !== 'multiple-choice' && !(run.responses[q.id] ?? '').trim()) return
+    if (q.choices.length === 0 && !(run.responses[q.id] ?? '').trim()) return
     const committed = [...run.committed, q.id]
     updateRun(current => ({ ...current, answers: skipped ? { ...current.answers, [q.id]: '' } : current.answers, committed }))
     window.requestAnimationFrame(() => answerReviewRef.current?.focus())
@@ -565,7 +513,7 @@ export default function App() {
   const selected = current && run ? run.answers[current.id] : undefined
   const committed = !!current && !!run?.committed.includes(current.id)
   const previousReview = committed && current ? run?.review?.[current.id] : undefined
-  const isMultipleChoice = !!current && questionType(current) === 'multiple-choice'
+  const isMultipleChoice = !!current && current.choices.length > 0
   const correct = !!current && (isMultipleChoice ? selected === current.answer : run?.selfGrades[current.id] === 'met')
   const choicesHidden = !!current && isMultipleChoice && !committed && !!run?.exam.hideOptionsUntilWork && !run.revealedChoices.includes(current.id)
   const correctChoice = current?.choices.find(choice => choice.id === current.answer)
@@ -575,8 +523,8 @@ export default function App() {
   const questionMap = run && <div className="question-map">{run.exam.questions.map((question, index) => {
     const active = index === run.index
     const done = run.committed.includes(question.id) || (run.mode === 'feedback' && !!run.answers[question.id])
-    const skipped = done && questionType(question) === 'multiple-choice' && !run.answers[question.id]
-    const isCorrect = questionType(question) === 'multiple-choice' ? run.answers[question.id] === question.answer : run.selfGrades[question.id] === 'met'
+    const skipped = done && question.choices.length > 0 && !run.answers[question.id]
+    const isCorrect = question.choices.length > 0 ? run.answers[question.id] === question.answer : run.selfGrades[question.id] === 'met'
     return <button key={question.id} className={`map-item ${active ? 'current' : ''} ${done ? 'done' : ''} ${done && isCorrect ? 'map-correct' : ''}`}
       onClick={() => goToQuestion(index)} disabled={run.mode === 'washback' && !done && index > run.index}
       aria-current={active ? 'step' : undefined} aria-label={`Question ${index + 1}${question.topic ? `, ${question.topic}` : ''}${skipped ? ', skipped' : done ? ', answered' : ''}`}>
@@ -637,6 +585,7 @@ export default function App() {
           <CalendarCheck2 size={17} /><span>Question of the Day</span>
           {todaysTasks.length > 0 && <small>{doneToday}/{todaysTasks.length}</small>}
         </button>
+        <button type="button" aria-current={screen === 'mistakes' ? 'page' : undefined} onClick={() => setScreen('mistakes')}><X size={17} /><span>Incorrect answers</span></button>
         <button type="button" aria-current={screen === 'statistics' ? 'page' : undefined} onClick={() => setScreen('statistics')}><CheckCheck size={17} /><span>Progress</span></button>
         <button type="button" aria-current={screen === 'backup' ? 'page' : undefined} onClick={() => openBackup('welcome')}><Archive size={17} /><span>Workspace backup</span></button>
       </nav>
@@ -649,6 +598,7 @@ export default function App() {
       <p role="status">{updateError || 'A Stillroom update is ready.'}</p>
       <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
     </div>}
+    {screen === 'mistakes' && <MistakesPage history={history} ready={ready} onBack={goHome} />}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
     {screen === 'daily' && <DailyQuestions subjects={dailySubjects} questions={dailyQuestions} attempts={dailyAttempts} today={today}
       selection={dailySelection} onSelect={setDailySelection} onOpen={openDailyQuestion} onBack={goHome}
@@ -700,12 +650,7 @@ export default function App() {
       {visibleAttempts.map(item => <article key={item.id}>
         <h2>{item.exam.title}</h2>
         <p className="attempt-meta">{item.completed ? 'Completed' : 'In progress'} | {answeredCount(item)} of {item.exam.questions.length} answered | {new Date(item.updated).toLocaleDateString()}</p>
-        {item.completed && <details><summary>Review answers</summary>{item.exam.questions.map(q => <section key={q.id}>
-          <Content text={q.prompt} /><h3>Your answer</h3><Content text={item.responses[q.id] || q.choices.find(c => c.id === item.answers[q.id])?.text || 'Unanswered'} />
-          <h3>Model answer</h3><Content text={q.expectedAnswer || q.choices.find(c => c.id === q.answer)?.text || ''} />
-          {q.rubric && <><h3>Grading rubric</h3><Content text={q.rubric} /></>}
-          {item.explanations[q.id] && <ExplanationDocument raw={item.explanations[q.id]} questionId={q.id} />}
-        </section>)}</details>}
+        <details><summary>Review answers</summary><AnswerHistory history={questionHistory([item])} /></details>
         <button className="secondary-button" onClick={() => {
           if (item.completed) startWith(item.exam, item.mode, item.review, item.daily)
           else resumeAttempt(item)
@@ -931,7 +876,7 @@ export default function App() {
           setPromptCopied(false)
         }} />
       </label>}
-      <label>Subject or topic<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? defaultPrompt.subject : 'Infer from your material'} /></label><label>Learning goal<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.goal : 'Optional focus for this set'} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>Level<input placeholder={purpose === 'general' ? defaultPrompt.level : 'Match your material'} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>Questions by type <small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} total (max 60)</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{label}</span><input aria-label={`${label} question count`} type="number" min={0} max={60} value={promptSpec.questionCounts[type]} onChange={e => updateQuestionCount(type, Number(e.target.value))} /></label>)}</div></div><label>Exam mode<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">Washback (one at a time, hints cost points)</option><option value="feedback">Feedback (check and revise as you go)</option></select></label>{promptSpec.questionCounts['multiple-choice'] > 0 && <label>Options per multiple-choice question<input type="number" min={2} max={8} value={promptSpec.choicesPerQuestion} onChange={e => setPromptSpec(s => ({ ...s, choicesPerQuestion: Math.max(2, Math.min(8, Number(e.target.value) || 2)) }))} /></label>}<label className="prompt-style">Question style<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.style : 'Optional style preferences'} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} disabled={promptSpec.questionCounts["multiple-choice"] === 0} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>Solve before seeing choices</b><small>Ask me to write my result before revealing multiple-choice options.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>Suggest books and chapters</b><small>Include relevant textbook chapters and sections.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>Include a short study guide</b><small>Show notes before questions and allow switching between them.</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">LIVE PROMPT PREVIEW</span></div><textarea ref={promptRef} className="prompt-preview" aria-label="Live prompt preview" value={prompt} placeholder="Add the required material to see your prompt." readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); setJsonText(''); setJsonOpen(true); setError('') }}><FileJson2 size={14} /> I have the JSON</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? 'Copied' : 'Copy prompt'}</button></div></section></div>}
+      <label>Subject or topic<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? defaultPrompt.subject : 'Infer from your material'} /></label><label>Learning goal<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.goal : 'Optional focus for this set'} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>Level<input placeholder={purpose === 'general' ? defaultPrompt.level : 'Match your material'} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>Questions by type <small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} total (max 60)</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{label}</span><input aria-label={`${label} question count`} type="number" min={0} max={60} value={promptSpec.questionCounts[type]} onChange={e => updateQuestionCount(type, Number(e.target.value))} /></label>)}</div></div><label>Exam mode<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">Washback (one at a time, hints cost points)</option><option value="feedback">Feedback (check and revise as you go)</option></select></label><label className="prompt-style">Question style<textarea rows={2} placeholder={purpose === 'general' ? defaultPrompt.style : 'Optional style preferences'} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>Solve before seeing choices</b><small>Ask me to write my result before revealing multiple-choice options.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>Suggest books and chapters</b><small>Include relevant textbook chapters and sections.</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>Include a short study guide</b><small>Show notes before questions and allow switching between them.</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">LIVE PROMPT PREVIEW</span></div><textarea ref={promptRef} className="prompt-preview" aria-label="Live prompt preview" value={prompt} placeholder="Add the required material to see your prompt." readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); setJsonText(''); setJsonOpen(true); setError('') }}><FileJson2 size={14} /> I have the JSON</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? 'Copied' : 'Copy prompt'}</button></div></section></div>}
 
     {explainOpen && current && <div className="modal-backdrop" onClick={() => setExplainOpen(false)}><section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="explain-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="explain-title">Explain this question</h2><button className="icon-button" onClick={() => setExplainOpen(false)} aria-label="Close"><X size={17} /></button></div><p className="modal-copy">Copy the prompt into your AI tool and paste the JSON response below.</p><label className="explain-request-label">What would you like explained?<textarea className="explain-request" rows={3} value={explainRequest} onChange={e => setExplainRequest(e.target.value)} placeholder="For example: What does invariant complement mean here?" /></label><div className="prompt-preview-head"><span className="textarea-label">PROMPT PREVIEW</span></div><textarea className="prompt-preview" readOnly value={explanationPrompt} onFocus={e => e.currentTarget.select()} /><label className="explain-response-label" htmlFor="explanation-json">JSON response</label><textarea id="explanation-json" className="explain-response" value={run.explanations?.[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, explanations: { ...r.explanations, [current.id]: e.target.value } }))} placeholder={'Paste JSON using protocol "stillroom.explanation.v1"'} spellCheck={false} /><div className="prompt-actions"><button className="secondary-button" onClick={copyExplanationPrompt}><Copy size={14} /> {explainCopied ? 'Copied' : 'Copy prompt'}</button><button className="primary-button" onClick={() => setExplainOpen(false)}>Save explanation <Check size={14} /></button></div></section></div>}
 

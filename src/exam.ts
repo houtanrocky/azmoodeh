@@ -269,7 +269,7 @@ export function validateExam(value: unknown): Exam {
       return keep(rawChoice, ['id', 'text']) as Choice
     })
     if (new Set(choices.map(choice => choice.id)).size !== choices.length) throw new Error(`Question ${index + 1} has duplicate choice ids.`)
-    if (type === 'multiple-choice') {
+    if (choices.length || type === 'multiple-choice') {
       if (choices.length < 2) throw new Error(`Question ${index + 1} needs at least two choices.`)
       if (typeof question.answer !== 'string' || !choices.some(choice => choice.id === question.answer)) throw new Error(`Question ${index + 1} answer must match one choice id.`)
       if (typeof question.explanation !== 'string') throw new Error(`Question ${index + 1} needs an explanation string.`)
@@ -286,7 +286,7 @@ export function validateExam(value: unknown): Exam {
     let choiceExplanations: Record<string, string> | undefined
     if (question.choiceExplanations !== undefined) {
       const rawExplanations = question.choiceExplanations
-      if (type !== 'multiple-choice' || !isRecord(rawExplanations)) return { ...keep(question, ['id', 'prompt', 'answer', 'expectedAnswer', 'rubric', 'explanation', 'topic', 'difficulty', 'points']), explanation: typeof question.explanation === 'string' ? question.explanation : '', type, choices, hints } as Question
+      if (!choices.length || !isRecord(rawExplanations)) return { ...keep(question, ['id', 'prompt', 'answer', 'expectedAnswer', 'rubric', 'explanation', 'topic', 'difficulty', 'points']), explanation: typeof question.explanation === 'string' ? question.explanation : '', type, choices, hints } as Question
       const wrongChoices = choices.filter(choice => choice.id !== question.answer)
       for (const choice of wrongChoices) if (typeof rawExplanations[choice.id] !== 'string' || !(rawExplanations[choice.id] as string).trim()) throw new Error(`Question ${index + 1} needs a non-empty choice explanation for ${choice.id}.`)
       choiceExplanations = Object.fromEntries(wrongChoices.map(choice => [choice.id, rawExplanations[choice.id]])) as Record<string, string>
