@@ -1,15 +1,16 @@
+import type { FeynmanSession } from './feynman'
 import type { RunData } from './App'
 import type { DailyQuestion, DailySubject } from './daily'
 import { readAttempt, readLectureSession, type LectureSession, type ReviewDate, type Workspace } from './workspace'
 
 let connection: Promise<IDBDatabase> | undefined
-const stores = ['attempts', 'lectures', 'reviewDates', 'dailySubjects', 'dailyQuestions']
+const stores = ['attempts', 'lectures', 'reviewDates', 'dailySubjects', 'dailyQuestions', 'feynmanSessions']
 const legacyAttemptKey = 'stillroom.active-run.v1'
 const legacyLecturePrefix = 'stillroom.lecture.v1.'
 
 function database() {
   if (!connection) connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('stillroom-library', 3)
+    const request = indexedDB.open('stillroom-library', 4)
     let blocked = false
     request.onupgradeneeded = () => {
       for (const name of stores) {
@@ -52,7 +53,7 @@ function readResult<T>(request: IDBRequest<T>) {
   })
 }
 
-async function save(store: string, value: RunData | LectureSession | DailySubject | DailyQuestion, addOnly = false) {
+async function save(store: string, value: RunData | LectureSession | DailySubject | DailyQuestion | FeynmanSession, addOnly = false) {
   const db = await database()
   const tx = db.transaction(store, 'readwrite')
   const target = tx.objectStore(store)
@@ -61,6 +62,7 @@ async function save(store: string, value: RunData | LectureSession | DailySubjec
   await committed(tx)
 }
 
+export const saveFeynmanSession = (session: FeynmanSession) => save('feynmanSessions', session)
 export const saveAttempt = (attempt: RunData) => save('attempts', attempt)
 export const saveLectureSession = (session: LectureSession) => save('lectures', session)
 export const addDailySubject = (subject: DailySubject) => save('dailySubjects', subject, true)
@@ -69,12 +71,13 @@ export const addDailyQuestion = (question: DailyQuestion) => save('dailyQuestion
 export async function readWorkspace(): Promise<Workspace> {
   const db = await database()
   const tx = db.transaction(stores)
-  const [attempts, lectures, reviewDates, dailySubjects, dailyQuestions] = await Promise.all([
+  const [attempts, lectures, reviewDates, dailySubjects, dailyQuestions, feynmanSessions] = await Promise.all([
     readResult<RunData[]>(tx.objectStore('attempts').getAll()),
     readResult<LectureSession[]>(tx.objectStore('lectures').getAll()),
     readResult<ReviewDate[]>(tx.objectStore('reviewDates').getAll()),
     readResult<DailySubject[]>(tx.objectStore('dailySubjects').getAll()),
     readResult<DailyQuestion[]>(tx.objectStore('dailyQuestions').getAll()),
+    readResult<FeynmanSession[]>(tx.objectStore('feynmanSessions').getAll()),
     committed(tx),
   ])
   return {
@@ -83,13 +86,14 @@ export async function readWorkspace(): Promise<Workspace> {
     reviewDates,
     dailySubjects: dailySubjects.sort((a, b) => a.name.localeCompare(b.name)),
     dailyQuestions,
+    feynmanSessions: feynmanSessions.sort((a, b) => b.updated - a.updated),
   }
 }
 
 export async function mergeWorkspace(workspace: Workspace) {
   const db = await database()
   const tx = db.transaction(stores, 'readwrite')
-  const added = { exams: 0, lectures: 0, reviewDates: 0, dailySubjects: 0, dailyQuestions: 0 }
+  const added = { exams: 0, lectures: 0, reviewDates: 0, dailySubjects: 0, dailyQuestions: 0, feynmanSessions: 0 }
   function addMissing(storeName: string, records: { id: string }[], bucket: keyof typeof added) {
     if (!records.length) return
     const store = tx.objectStore(storeName)
@@ -109,12 +113,13 @@ export async function mergeWorkspace(workspace: Workspace) {
   addMissing('reviewDates', workspace.reviewDates, 'reviewDates')
   addMissing('dailySubjects', workspace.dailySubjects, 'dailySubjects')
   addMissing('dailyQuestions', workspace.dailyQuestions, 'dailyQuestions')
+  addMissing('feynmanSessions', workspace.feynmanSessions, 'feynmanSessions')
   await committed(tx)
   return added
 }
 
 export async function loadWorkspace() {
-  const legacy: Workspace = { attempts: [], lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [] }
+  const legacy: Workspace = { attempts: [], lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [], feynmanSessions: [] }
   const candidates: { key: string; raw: string; item: RunData | LectureSession }[] = []
   try {
     const storage = window.localStorage

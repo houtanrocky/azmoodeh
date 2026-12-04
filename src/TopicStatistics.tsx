@@ -1,3 +1,4 @@
+import { Pagination, usePagination } from './Pagination'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { topicStatistics } from './questionHistory'
@@ -10,6 +11,7 @@ export default function TopicStatistics({ topics, ready, onBack, onPractice }: {
 }) {
   const [topic, setTopic] = useState('')
   const visibleTopics = topic ? topics.filter(item => item.key === topic) : topics
+  const pagination = usePagination(visibleTopics)
 
   return <main className="exam-library">
     <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Exams</button>
@@ -17,12 +19,12 @@ export default function TopicStatistics({ topics, ready, onBack, onPractice }: {
     {topics.length === 0 ? <p>{ready ? 'Start an exam to see your progress by topic.' : 'Loading your exam history...'}</p> : <>
       <p>Accuracy is based on graded answers. Each saved attempt counts separately, including exams in progress.</p>
       <label className="topic-filter">Filter by topic
-        <select value={topic} onChange={event => setTopic(event.target.value)}>
+        <select value={topic} onChange={event => { setTopic(event.target.value); pagination.setPage(1) }}>
           <option value="">All topics</option>
           {topics.map(item => <option key={item.key} value={item.key}>{item.topic}</option>)}
         </select>
       </label>
-      {visibleTopics.map(item => {
+      {pagination.items.map(item => {
         const graded = item.correct + item.review
         return <article key={item.key}>
           <h2>{item.topic}</h2>
@@ -37,6 +39,7 @@ export default function TopicStatistics({ topics, ready, onBack, onPractice }: {
           {item.practice > 0 && <button className="secondary-button" onClick={() => onPractice(item.key)}>Practice from mistakes</button>}
         </article>
       })}
+      <Pagination {...pagination} onChange={pagination.setPage} label="Topics" />
     </>}
   </main>
 }

@@ -1380,3 +1380,31 @@
     scroll-margin-block-start: 11rem;
   }
 }
+
+.mistakes-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 22px 0; }
+.mistakes-filters label, .mistakes-selection label, .mistakes-prompt label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.mistakes-filters input, .mistakes-filters select, .mistakes-selection input, .mistakes-prompt select, .mistakes-prompt textarea { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+.mistakes-selection, .mistakes-actions, .mistakes-pagination { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 16px 0; }
+.mistakes-selection label { width: 125px; }
+.mistakes-selection span { font-size: 13px; align-self: center; }
+.mistake-select { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-weight: 600; }
+.mistakes-prompt { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.mistakes-prompt textarea { resize: vertical; font-weight: 400; }
+.mistakes-pagination { align-items: center; justify-content: center; }
+.choice-notes { margin-top: 20px; }
+.choice-notes textarea { min-height: 100px; }
+
+.feynman-page { max-width: 1120px; }
+.feynman-form, .feynman-explanation, .feynman-points, .feynman-results { display: grid; gap: 12px; }
+.feynman-form label, .feynman-modal label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.feynman-page input, .feynman-page textarea, .feynman-modal textarea { width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; resize: vertical; }
+.feynman-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 24px; align-items: start; margin-top: 24px; }
+.feynman-layout section, .feynman-points { padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.feynman-points ol { padding-left: 22px; }.feynman-points li { margin-bottom: 14px; }
+.feynman-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.feynman-results { margin-top: 28px; }.feynman-results article { margin: 0; }.feynman-results h3 { margin-top: 0; }
+.feynman-modal { display: grid; gap: 12px; max-height: 90vh; overflow-y: auto; }
+@media (max-width: 700px) { .feynman-layout { grid-template-columns: 1fr; }.feynman-points { grid-row: 1; } }
+.list-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 16px 0; }
+.daily-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
+@media (max-width: 680px) { .daily-grid { grid-template-columns: minmax(0, 1fr); } }

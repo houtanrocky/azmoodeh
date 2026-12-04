@@ -1,3 +1,4 @@
+import { readFeynmanSession, type FeynmanSession } from './feynman'
 import type { RunData } from './App'
 import { validateExam } from './exam'
 import { validateLecture, type Lecture, type TeacherLine } from './lecture'
@@ -28,6 +29,7 @@ export type Workspace = {
   reviewDates: ReviewDate[]
   dailySubjects: DailySubject[]
   dailyQuestions: DailyQuestion[]
+  feynmanSessions: FeynmanSession[]
 }
 export const workspaceFormat = 'stillroom-workspace-v1'
 
@@ -196,7 +198,7 @@ export function parseWorkspaceBackup(raw: string): Workspace {
   catch { throw new Error('The backup file needs valid JSON.') }
   const backup = record(decoded, 'Backup')
   if (backup.format === 'stillroom-library-v1') {
-    return { attempts: keyed(backup.attempts, 'Exam attempts', readAttempt), lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [] }
+    return { attempts: keyed(backup.attempts, 'Exam attempts', readAttempt), lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [], feynmanSessions: [] }
   }
   if (backup.format !== workspaceFormat) throw new Error('Choose a Stillroom workspace or exam library backup.')
   const dailySubjects = keyed(backup.dailySubjects ?? [], 'Daily subjects', (value, path) => {
@@ -216,6 +218,7 @@ export function parseWorkspaceBackup(raw: string): Workspace {
       return { id: id(review.id, path), dueAt }
     }),
     dailySubjects,
+    feynmanSessions: keyed(backup.feynmanSessions ?? [], 'Feynman sessions', readFeynmanSession),
     dailyQuestions: keyed(backup.dailyQuestions ?? [], 'Daily questions', (value, path) => {
       const item = record(value, path)
       const subjectId = id(item.subjectId, `${path} subject`)

@@ -1,8 +1,12 @@
-import { AnswerHistory, MistakesPage } from './AnswerHistory'
+import { Pagination, usePagination } from './Pagination'
+import Feynman from './FeynmanPage'
+import type { FeynmanSession } from './feynman'
+import { AnswerHistory } from './AnswerHistory'
+import MistakesPage from './MistakesPage'
 import { defaultPrompt, makePrompt, type PromptSpec } from './examPrompt'
-import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession } from './library'
+import { addDailyQuestion, addDailySubject, loadWorkspace, saveAttempt, saveLectureSession, saveFeynmanSession } from './library'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Archive, BookOpen, CalendarCheck2, Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Copy, FileJson2, Focus, Layers2, Lightbulb, Mic, Moon, Pause, Play, Plus, RotateCcw, Sun, X, Minus } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { demoExam, parseStudyDocument, type Exam, type Question, type QuestionType } from './exam'
 import { lectureMode, makeLecturePrompt, type Lecture } from './lecture'
@@ -19,7 +23,7 @@ import { dailyTasks, localDay, recordDailySolve, type DailyAttempt, type DailyQu
 import DailyQuestions from './DailyQuestions'
 import { DailyCelebration, DailyReminder } from './DailyChecklist'
 
-type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup' | 'daily' | 'mistakes'
+type Screen = 'library' | 'welcome' | 'run' | 'results' | 'statistics' | 'lectures' | 'lecture' | 'backup' | 'daily' | 'mistakes' | 'feynman'
 export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
 const questionType = (q: Question): QuestionType => q.type ?? (q.choices.length ? 'multiple-choice' : 'short-answer')
 const fmtTime = (n: number) => `${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
@@ -105,6 +109,7 @@ function makeFollowUpPrompt(run: RunData, missed: QuestionHistoryEntry[], spec: 
 const resultLabels = { correct: 'Correct', 'needs review': 'Incorrect', ungraded: 'Awaiting self-check', unanswered: 'Unanswered' }
 
 function ResultDetails({ run, history, onImport }: { run: RunData; history: QuestionHistoryEntry[]; onImport: () => void }) {
+  const pagination = usePagination(history)
   const [promptOpen, setPromptOpen] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
   const promptRef = useRef<HTMLTextAreaElement>(null)
@@ -167,12 +172,13 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
     <table className="result-table">
       <caption>Question results</caption>
       <thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Result</th></tr></thead>
-      <tbody>{history.map((entry, index) => <tr key={entry.key} data-outcome={entry.outcome}>
-        <th scope="row">{index + 1}</th>
+      <tbody>{pagination.items.map((entry, index) => <tr key={entry.key} data-outcome={entry.outcome}>
+        <th scope="row">{pagination.offset + index + 1}</th>
         <td><Content text={entry.question.prompt} /></td>
         <td>{entry.skipped ? 'Skipped' : resultLabels[entry.outcome]}<details><summary>Review answer</summary><AnswerHistory history={[entry]} /></details></td>
       </tr>)}</tbody>
     </table>
+    <Pagination {...pagination} onChange={pagination.setPage} label="Question results" />
   </>
 }
 
@@ -199,6 +205,8 @@ export default function App() {
   const [lectureStorageError, setLectureStorageError] = useState('')
   const [mode, setMode] = useState<Exam['mode']>(demoExam.mode)
   const [run, setRun] = useState<RunData | null>(null)
+  const questionPages = usePagination(run?.exam.questions ?? [])
+  useEffect(() => { questionPages.setPage(Math.floor((run?.index ?? 0) / 10) + 1) }, [run?.id, run?.index])
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState('')
@@ -276,6 +284,7 @@ export default function App() {
   })
 
   const [library, setLibrary] = useState<RunData[]>([])
+  const [feynmanSessions, setFeynmanSessions] = useState<FeynmanSession[]>([])
   const dailyAttempts = useMemo(() => run?.daily ? [run, ...library.filter(item => item.id !== run.id)] : library, [library, run])
   const todaysTasks = useMemo(() => dailyTasks(dailySubjects, dailyQuestions, dailyAttempts, today), [dailySubjects, dailyQuestions, dailyAttempts, today])
   const doneToday = todaysTasks.filter(task => task.status === 'solved' || task.status === 'later').length
@@ -285,6 +294,7 @@ export default function App() {
   const pendingReview = unfinished?.review ? unfinished : library.find(item => item.id !== run?.id && item.review && !item.completed)
   const pendingExam = unfinished && !unfinished.review && !unfinished.daily ? unfinished : library.find(item => item.id !== run?.id && !item.review && !item.daily && !item.completed)
   const visibleAttempts = library.filter(item => examFilter === 'all' || Boolean(item.completed) === (examFilter === 'completed'))
+  const attemptPages = usePagination(visibleAttempts)
   const resultAttempt = screen === 'results' ? run : null
   const resultHistory = useMemo(() => resultAttempt ? questionHistory([resultAttempt]) : [], [resultAttempt])
   const resultReview = useMemo(() => resultAttempt ? buildReview([resultAttempt]) : null, [resultAttempt])
@@ -295,6 +305,7 @@ export default function App() {
   const topics = useMemo(() => topicStatistics(history), [history])
   const mistakes = purpose === 'mistakes' ? history.filter(entry => entry.practice) : []
   const pickedMistakes = mistakes.filter(entry => selectedMistakes.includes(entry.key))
+  const mistakePages = usePagination(mistakes.filter(entry => !mistakeTopic || entry.topicKey === mistakeTopic))
   const source = sourceDrafts[purpose] ?? ''
   const purposeDetails = studyPurposes[purpose]
   const lecturePages = Number(lecturePrompt.pages)
@@ -335,9 +346,10 @@ export default function App() {
   const [storageError, setStorageError] = useState('')
   useEffect(() => {
     let mounted = true
-    loadWorkspace().then(({ attempts, lectures, dailySubjects, dailyQuestions }) => {
+    loadWorkspace().then(({ attempts, lectures, dailySubjects, dailyQuestions, feynmanSessions }) => {
       if (!mounted) return
       setLibrary(attempts)
+      setFeynmanSessions(feynmanSessions)
       setLectureSessions(lectures)
       setDailySubjects(dailySubjects)
       setDailyQuestions(dailyQuestions)
@@ -520,7 +532,8 @@ export default function App() {
   const earned = current && run && committed && correct ? Math.max(0, (current.points ?? run.exam.pointsPerQuestion ?? 100) - current.hints.slice(0, run.hints[current.id] ?? 0).reduce((s, h) => s + h.cost, 0)) : 0
   const choicesView = current && run && <div className="choices-list" role="group" aria-label="Answer choices">{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
   const choiceReview = current?.choiceExplanations && current.choices.filter(choice => choice.id !== current.answer && current.choiceExplanations?.[choice.id]).map(choice => <div className="choice-review-row" key={choice.id}><div className="choice-review-label"><span>Wrong option {String.fromCharCode(65 + current.choices.indexOf(choice))}</span><Content className="wrong-choice-value" text={choice.text} /></div><Content className="choice-review-text" text={current.choiceExplanations?.[choice.id] ?? ''} /></div>)
-  const questionMap = run && <div className="question-map">{run.exam.questions.map((question, index) => {
+  const questionMap = run && <><div className="question-map">{questionPages.items.map((question, pageIndex) => {
+    const index = questionPages.offset + pageIndex
     const active = index === run.index
     const done = run.committed.includes(question.id) || (run.mode === 'feedback' && !!run.answers[question.id])
     const skipped = done && question.choices.length > 0 && !run.answers[question.id]
@@ -532,7 +545,7 @@ export default function App() {
       <span className="map-topic">{question.topic || `Question ${index + 1}`}</span>
       <span className="map-state">{active ? 'Current' : skipped ? 'Skipped' : done ? 'Done' : ''}</span>
     </button>
-  })}</div>
+  })}</div><Pagination {...questionPages} onChange={questionPages.setPage} label="Question map" /></>
   const hintsUsed = current && run ? run.hints[current.id] ?? 0 : 0
   const nextHint = current?.hints[hintsUsed]
   const allCommitted = !!run && run.committed.length === run.exam.questions.length
@@ -585,6 +598,7 @@ export default function App() {
           <CalendarCheck2 size={17} /><span>Question of the Day</span>
           {todaysTasks.length > 0 && <small>{doneToday}/{todaysTasks.length}</small>}
         </button>
+        <button type="button" aria-current={screen === 'feynman' ? 'page' : undefined} onClick={() => setScreen('feynman')}><Mic size={17} /><span>Feynman technique</span></button>
         <button type="button" aria-current={screen === 'mistakes' ? 'page' : undefined} onClick={() => setScreen('mistakes')}><X size={17} /><span>Incorrect answers</span></button>
         <button type="button" aria-current={screen === 'statistics' ? 'page' : undefined} onClick={() => setScreen('statistics')}><CheckCheck size={17} /><span>Progress</span></button>
         <button type="button" aria-current={screen === 'backup' ? 'page' : undefined} onClick={() => openBackup('welcome')}><Archive size={17} /><span>Workspace backup</span></button>
@@ -598,7 +612,11 @@ export default function App() {
       <p role="status">{updateError || 'A Stillroom update is ready.'}</p>
       <button className="secondary-button" onClick={applyUpdate} disabled={updating}>{updating ? 'Updating...' : 'Update and reopen'}</button>
     </div>}
-    {screen === 'mistakes' && <MistakesPage history={history} ready={ready} onBack={goHome} />}
+    {screen === 'feynman' && <Feynman sessions={feynmanSessions} onBack={goHome} onSave={session => {
+      setFeynmanSessions(items => [session, ...items.filter(item => item.id !== session.id)])
+      void saveFeynmanSession(session).then(() => setStorageError('')).catch(() => setStorageError('Feynman session could not be saved. Check browser storage.'))
+    }} />}
+    {screen === 'mistakes' && <MistakesPage history={history} ready={ready} onBack={goHome} onImport={openImport} />}
     {screen === 'statistics' && <TopicStatistics topics={topics} ready={ready} onBack={() => setScreen('library')} onPractice={openMistakePractice} />}
     {screen === 'daily' && <DailyQuestions subjects={dailySubjects} questions={dailyQuestions} attempts={dailyAttempts} today={today}
       selection={dailySelection} onSelect={setDailySelection} onOpen={openDailyQuestion} onBack={goHome}
@@ -615,8 +633,9 @@ export default function App() {
       ready={ready}
       backLabel={backupFrom === 'library' ? 'Exams' : 'Study'}
       onBack={() => setScreen(backupFrom)}
-      onRestored={({ attempts, lectures, dailySubjects, dailyQuestions }) => {
+      onRestored={({ attempts, lectures, dailySubjects, dailyQuestions, feynmanSessions }) => {
         setLibrary(attempts)
+        setFeynmanSessions(feynmanSessions)
         setLectureSessions(lectures)
         setDailySubjects(dailySubjects)
         setDailyQuestions(dailyQuestions)
@@ -637,17 +656,18 @@ export default function App() {
       <button className="back-link" onClick={goHome}><ArrowLeft size={15} /> Home</button>
       <h1>Your exams</h1>
       <div className="library-tools">
-      <button className="primary-button" disabled={!ready} onClick={openImport}>Import JSON</button>
+      <button className="primary-button" onClick={() => { setPromptKind('exam'); setPromptOpen(true) }}>Build an exam prompt</button>
+      <button className="secondary-button" disabled={!ready} onClick={openImport}>Import JSON</button>
       <button className="secondary-button" onClick={() => setScreen('statistics')}>Topic statistics</button>
       <button className="secondary-button" onClick={() => openBackup('library')}>Workspace backup</button>
       </div>
       {library.length > 0 && <div className="choice-switch library-filters" role="group" aria-label="Filter exams">
-        <button aria-pressed={examFilter === 'all'} onClick={() => setExamFilter('all')}>All</button>
-        <button aria-pressed={examFilter === 'in-progress'} onClick={() => setExamFilter('in-progress')}>In progress</button>
-        <button aria-pressed={examFilter === 'completed'} onClick={() => setExamFilter('completed')}>Completed</button>
+        <button aria-pressed={examFilter === 'all'} onClick={() => { setExamFilter('all'); attemptPages.setPage(1) }}>All</button>
+        <button aria-pressed={examFilter === 'in-progress'} onClick={() => { setExamFilter('in-progress'); attemptPages.setPage(1) }}>In progress</button>
+        <button aria-pressed={examFilter === 'completed'} onClick={() => { setExamFilter('completed'); attemptPages.setPage(1) }}>Completed</button>
       </div>}
       {visibleAttempts.length === 0 && <p role="status">{!ready ? 'Loading exams...' : examFilter === 'in-progress' ? 'No exams in progress.' : examFilter === 'completed' ? 'No completed exams yet.' : 'Your exams will appear here when you start practicing.'}</p>}
-      {visibleAttempts.map(item => <article key={item.id}>
+      {attemptPages.items.map(item => <article key={item.id}>
         <h2>{item.exam.title}</h2>
         <p className="attempt-meta">{item.completed ? 'Completed' : 'In progress'} | {answeredCount(item)} of {item.exam.questions.length} answered | {new Date(item.updated).toLocaleDateString()}</p>
         <details><summary>Review answers</summary><AnswerHistory history={questionHistory([item])} /></details>
@@ -656,9 +676,27 @@ export default function App() {
           else resumeAttempt(item)
         }}>{item.completed ? 'Practice again' : 'Resume attempt'}</button>
       </article>)}
+      <Pagination {...attemptPages} onChange={attemptPages.setPage} label="Exams" />
     </main>}
     {screen === 'welcome' && ready && <main className="study-home">
       <h1>Study</h1>
+      <section className="home-new-exam">
+        <h2>New study session</h2>
+        <div className="home-new-actions">
+          <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>Build a prompt</button>
+          <button className="secondary-button" onClick={openImport}>Import JSON</button>
+          <button className="back-link sample-link" onClick={() => startWith(demoExam, mode)}>Try the sample exam</button>
+        </div>
+        <details className="home-options">
+          <summary>Session options</summary>
+          <div className="choice-switch" role="group" aria-label="Exam mode">
+            <button aria-pressed={mode === 'washback'} onClick={() => setMode('washback')}>Washback</button>
+            <button aria-pressed={mode === 'feedback'} onClick={() => setMode('feedback')}>Feedback</button>
+          </div>
+          <p>{mode === 'washback' ? 'Submit each answer to see its explanation. Hints cost points.' : 'Check answers as you go and move between questions freely.'}</p>
+          {pendingExam && <div className="home-new-actions"><button className="secondary-button" onClick={() => startWith(pendingExam.exam, mode)}>Start a fresh attempt</button></div>}
+        </details>
+      </section>
       <div className="home-sessions">
         <section className="home-session">
           <div><h2>Question of the Day</h2><p>{todaysTasks.length ? `${doneToday} of ${todaysTasks.length} done today` : 'Set up one daily question per subject.'}</p></div>
@@ -678,23 +716,6 @@ export default function App() {
           }}>{pendingReview ? 'Continue review' : reviewLabel(reviewCount || reviewLimit)} <ArrowRight size={16} /></button>
         </section>
       </div>
-      <section className="home-new-exam">
-        <h2>New study session</h2>
-        <div className="home-new-actions">
-          <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>Build a prompt</button>
-          <button className="secondary-button" onClick={openImport}>Import JSON</button>
-          <button className="back-link sample-link" onClick={() => startWith(demoExam, mode)}>Try the sample exam</button>
-        </div>
-        <details className="home-options">
-          <summary>Session options</summary>
-          <div className="choice-switch" role="group" aria-label="Exam mode">
-            <button aria-pressed={mode === 'washback'} onClick={() => setMode('washback')}>Washback</button>
-            <button aria-pressed={mode === 'feedback'} onClick={() => setMode('feedback')}>Feedback</button>
-          </div>
-          <p>{mode === 'washback' ? 'Submit each answer to see its explanation. Hints cost points.' : 'Check answers as you go and move between questions freely.'}</p>
-          {pendingExam && <div className="home-new-actions"><button className="secondary-button" onClick={() => startWith(pendingExam.exam, mode)}>Start a fresh attempt</button></div>}
-        </details>
-      </section>
       <button className="back-link workspace-backup-link" onClick={() => openBackup('welcome')}>Workspace backup</button>
     </main>}
 
@@ -711,8 +732,11 @@ export default function App() {
             <small className="response-guidance">Write a result before revealing the answer choices.</small>
             <textarea id={`work-${current.id}`} value={run.work[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: e.target.value } }))} />
           </section> : <>
-            {run.exam.hideOptionsUntilWork && run.work[current.id] && <div className="work-note"><span>Your work</span><Content className="work-note-content" text={run.work[current.id]} /></div>}
             {choicesView}
+            <section className="written-response choice-notes">
+              <label htmlFor={`notes-${current.id}`}>Notes or working (optional)</label>
+              <textarea id={`notes-${current.id}`} value={run.work[current.id] ?? ''} onChange={event => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: event.target.value } }))} placeholder="Write your reasoning or notes here" />
+            </section>
           </> : !committed && <section className={`written-response written-${questionType(current)}`}>
             <label htmlFor={`response-${current.id}`}>Your {questionType(current) === 'proof' ? 'proof' : 'answer'}</label>
             <textarea id={`response-${current.id}`} value={run.responses[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, responses: { ...r.responses, [current.id]: e.target.value } }))} />
@@ -842,14 +866,14 @@ export default function App() {
       {purpose === 'mistakes' && <fieldset className="prompt-style mistake-picker">
         <legend>Questions to revisit</legend>
         <label>Filter by topic
-          <select value={mistakeTopic} onChange={event => setMistakeTopic(event.target.value)}>
+          <select value={mistakeTopic} onChange={event => { setMistakeTopic(event.target.value); mistakePages.setPage(1) }}>
             <option value="">All topics</option>
             {topics.filter(item => item.practice > 0).map(item => <option key={item.key} value={item.key}>{item.topic}</option>)}
           </select>
         </label>
         <p>{mistakes.length ? `${pickedMistakes.length} selected. The prompt includes their questions, answers, and written work.` : 'Questions you missed, skipped, or used hints on will appear here.'}</p>
         <div className="mistake-options">
-          {mistakes.filter(entry => !mistakeTopic || entry.topicKey === mistakeTopic).map(entry => {
+          {mistakePages.items.map(entry => {
             const summary = entry.question.prompt.replace(/\s+/g, ' ')
             return <label key={entry.key}>
               <input type="checkbox" checked={selectedMistakes.includes(entry.key)} onChange={event => {
@@ -864,6 +888,7 @@ export default function App() {
             </label>
           })}
         </div>
+        <Pagination {...mistakePages} onChange={mistakePages.setPage} label="Questions to revisit" />
       </fieldset>}
       {purpose === 'examples' && <label className="prompt-style">How closely should questions match?
         <select value={relatedness} onChange={e => { setRelatedness(e.target.value as Relatedness); setPromptCopied(false) }}>

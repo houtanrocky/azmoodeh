@@ -122,8 +122,34 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
       {subjectError && <p role="alert">{subjectError}</p>}
       <button className="primary-button" disabled={saving || !name.trim()}>Save subject</button>
     </form>}
-    {subject && <DailyChecklist tasks={dailyTasks(subjects, questions, attempts, today)} onSelect={id => select(id, today)} />}
     {subject && <div className="daily-grid">
+      <section className="daily-panel daily-question" aria-label="Selected daily question">
+        <h2>{dateLabel.format(fromDay(day))}</h2>
+        {question ? <>
+          <p>{statusLabels[status]}</p>
+          <button className="primary-button" onClick={() => onOpen(subject, question)}>
+            {status === 'solved' || status === 'later' ? 'Review solution' : latest?.completed ? 'Try again' : latest ? 'Continue daily question' : 'Solve daily question'}
+            <ArrowRight size={15} />
+          </button>
+        </> : <>
+          <p>Copy the prompt for {subject.name} into your AI tool, then paste its JSON here.</p>
+          <label>Daily question prompt<textarea ref={promptBox} value={prompt} readOnly rows={5} /></label>
+          <div className="daily-question-actions">
+            <button className="secondary-button" onClick={async () => {
+              try { await navigator.clipboard.writeText(prompt); setCopied('Prompt copied.') }
+              catch { promptBox.current?.focus(); promptBox.current?.select(); setCopied('Prompt selected. Use your device’s copy shortcut.') }
+            }}><Copy size={14} /> Copy prompt</button>
+            <button className="secondary-button" onClick={() => {
+              setVariant(value => (value + 1 + Math.floor(Math.random() * 999_999)) % 1_000_000)
+              setCopied('')
+            }}><RotateCcw size={14} /> New variation</button>
+          </div>
+          {copied && <p role="status">{copied}</p>}
+          <label>Daily question JSON<textarea value={raw} onChange={event => { setRaw(event.target.value); setError('') }} rows={5} spellCheck={false} /></label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>Save daily question</button>
+        </>}
+      </section>
       <section className="daily-panel" aria-label="Daily question calendar">
         <div className="daily-month">
           <button type="button" className="icon-button" aria-label="Previous month" disabled={saving} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></button>
@@ -156,33 +182,7 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
           <button className="secondary-button" disabled={day === today || saving} onClick={() => select(subject.id, today)}>Today</button>
         </div>
       </section>
-      <section className="daily-panel daily-question" aria-label="Selected daily question">
-        <h2>{dateLabel.format(fromDay(day))}</h2>
-        {question ? <>
-          <p>{statusLabels[status]}</p>
-          <button className="primary-button" onClick={() => onOpen(subject, question)}>
-            {status === 'solved' || status === 'later' ? 'Review solution' : latest?.completed ? 'Try again' : latest ? 'Continue daily question' : 'Solve daily question'}
-            <ArrowRight size={15} />
-          </button>
-        </> : <>
-          <p>Copy the prompt for {subject.name} into your AI tool, then paste its JSON here.</p>
-          <label>Daily question prompt<textarea ref={promptBox} value={prompt} readOnly rows={5} /></label>
-          <div className="daily-question-actions">
-            <button className="secondary-button" onClick={async () => {
-              try { await navigator.clipboard.writeText(prompt); setCopied('Prompt copied.') }
-              catch { promptBox.current?.focus(); promptBox.current?.select(); setCopied('Prompt selected. Use your device’s copy shortcut.') }
-            }}><Copy size={14} /> Copy prompt</button>
-            <button className="secondary-button" onClick={() => {
-              setVariant(value => (value + 1 + Math.floor(Math.random() * 999_999)) % 1_000_000)
-              setCopied('')
-            }}><RotateCcw size={14} /> New variation</button>
-          </div>
-          {copied && <p role="status">{copied}</p>}
-          <label>Daily question JSON<textarea value={raw} onChange={event => { setRaw(event.target.value); setError('') }} rows={5} spellCheck={false} /></label>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>Save daily question</button>
-        </>}
-      </section>
     </div>}
+    {subject && <DailyChecklist tasks={dailyTasks(subjects, questions, attempts, today)} onSelect={id => select(id, today)} />}
   </main>
 }

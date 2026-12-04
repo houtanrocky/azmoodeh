@@ -1,3 +1,4 @@
+import { Pagination, usePagination } from './Pagination'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { dailyTasks } from './daily'
@@ -6,11 +7,12 @@ type Tasks = ReturnType<typeof dailyTasks>
 const label = { missing: 'Waiting for a question', available: 'To do', attempted: 'In progress', solved: 'Done', later: 'Done' }
 
 export function DailyChecklist({ tasks, onSelect }: { tasks: Tasks; onSelect: (id: string) => void }) {
+  const pagination = usePagination(tasks)
   const completed = tasks.filter(task => task.status === 'solved' || task.status === 'later').length
   return <section className="daily-checklist" aria-label="Today's checklist">
     <div className="daily-checklist-heading"><h2>Today’s checklist</h2><span>{completed} of {tasks.length} done</span></div>
     <ul>
-      {tasks.map(({ subject, status }) => {
+      {pagination.items.map(({ subject, status }) => {
         const done = status === 'solved' || status === 'later'
         return <li key={subject.id}><button type="button" onClick={() => onSelect(subject.id)} data-done={done}>
           <span className="daily-checkbox" aria-hidden="true">{done && <Check size={14} />}</span>
@@ -19,6 +21,7 @@ export function DailyChecklist({ tasks, onSelect }: { tasks: Tasks; onSelect: (i
         </button></li>
       })}
     </ul>
+    <Pagination {...pagination} onChange={pagination.setPage} label="Daily checklist" />
   </section>
 }
 
