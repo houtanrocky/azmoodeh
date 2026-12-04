@@ -8,6 +8,7 @@ import { itemPath, resolveRoute, screenPaths, type Screen } from './routes'
 import { Pagination, usePagination } from './Pagination'
 import Feynman from './FeynmanPage'
 import type { FeynmanSession } from './feynman'
+import { playAnswerSound } from './answerSounds'
 import { AnswerHistory } from './AnswerHistory'
 import MistakesPage from './MistakesPage'
 import { defaultPrompt, makePrompt, type PromptSpec } from './examPrompt'
@@ -525,6 +526,9 @@ export default function App() {
   const submit = (q: Question, skipped = false) => {
     if (!run || run.committed.includes(q.id)) return
     if (q.choices.length === 0 && !(run.responses[q.id] ?? '').trim()) return
+    if (run.mode === 'washback' && !skipped && q.choices.some(choice => choice.id === run.answers[q.id])) {
+      playAnswerSound(run.answers[q.id] === q.answer)
+    }
     const committed = [...run.committed, q.id]
     updateRun(current => ({ ...current, answers: skipped ? { ...current.answers, [q.id]: '' } : current.answers, committed }))
     window.requestAnimationFrame(() => answerReviewRef.current?.focus())
@@ -561,7 +565,7 @@ export default function App() {
   const choicesHidden = !!current && isMultipleChoice && !committed && !!run?.exam.hideOptionsUntilWork && !run.revealedChoices.includes(current.id)
   const correctChoice = current?.choices.find(choice => choice.id === current.answer)
   const earned = current && run && committed && correct ? Math.max(0, (current.points ?? run.exam.pointsPerQuestion ?? 100) - current.hints.slice(0, run.hints[current.id] ?? 0).reduce((s, h) => s + h.cost, 0)) : 0
-  const choicesView = current && run && <div className="choices-list" role="group" aria-label={tr("Answer choices")}>{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
+  const choicesView = current && run && <div className="choices-list" role="group" aria-label={tr("Answer choices")}>{current.choices.map((choice, i) => { const chosen = selected === choice.id; const reveal = committed || (run.mode === 'feedback' && chosen); const isAnswer = choice.id === current.answer; return <button key={choice.id} className={`choice ${chosen ? 'chosen' : ''} ${reveal && isAnswer ? 'correct' : ''} ${reveal && chosen && !isAnswer ? 'incorrect' : ''} ${committed ? 'locked' : ''}`} onClick={() => { if (committed) return; if (run.mode === 'feedback' && !chosen) playAnswerSound(isAnswer); updateRun(r => ({ ...r, answers: { ...r.answers, [current.id]: r.answers[current.id] === choice.id && r.mode === 'washback' ? '' : choice.id } })) }} disabled={committed}><span className="choice-letter">{String.fromCharCode(65 + i)}</span><Content className="choice-text" text={choice.text} /><span className="choice-result">{reveal && isAnswer ? <Check size={16} /> : reveal && chosen ? <X size={15} /> : chosen ? <span className="radio-dot" /> : null}</span></button> })}</div>
   const choiceReview = current?.choiceExplanations && current.choices.filter(choice => choice.id !== current.answer && current.choiceExplanations?.[choice.id]).map(choice => <div className="choice-review-row" key={choice.id}><div className="choice-review-label"><span>{tr("Wrong option")}{' '}{String.fromCharCode(65 + current.choices.indexOf(choice))}</span><Content className="wrong-choice-value" text={choice.text} /></div><Content className="choice-review-text" text={current.choiceExplanations?.[choice.id] ?? ''} /></div>)
   const questionMap = run && <><div className="question-map">{questionPages.items.map((question, pageIndex) => {
     const index = questionPages.offset + pageIndex

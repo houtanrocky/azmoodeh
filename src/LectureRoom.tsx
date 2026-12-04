@@ -1,4 +1,5 @@
 import { isFarsi, tr } from './i18n'
+import { playAnswerSound } from './answerSounds'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Square, Volume2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { thinkingTime, type AnswerOption, type ClassroomContribution, type Classmate, type Lecture, type LectureBeat, type LectureFollowUp, type QuestionTiming, type TeacherLine } from './lecture'
@@ -225,6 +226,10 @@ export default function LectureRoom({ session, onChange, onLeave }: {
 
   function reveal(turn: number, reply: string | number) {
     if (pageProgress.replies[turn] !== undefined) return
+    const beat = current.beats[turn]
+    if (beat.kind === 'choice' && beat.masteryAnswer !== undefined && typeof reply === 'number') {
+      playAnswerSound(reply + 1 === beat.masteryAnswer)
+    }
     updatePage({ replies: { ...pageProgress.replies, [turn]: reply } })
     focusPart(`feedback-${turn}`)
     if (readNewTurns) narration.read(response(current.beats[turn], reply, turn, seats))

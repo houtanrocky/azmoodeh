@@ -14,10 +14,10 @@ export function examPromptFa(spec: PromptSpec, instructions: string) {
     hideOptionsUntilWork: spec.hideOptionsUntilWork,
     ...(spec.includeStudyGuide ? { studyGuide: 'راهنمای مفاهیم و پیش‌نیازها' } : {}),
     ...(spec.includeReferences ? { readingReferences: ['عنوان کتاب و فصل مرتبط'] } : {}),
-    questions: types.map(([type]) => ({
+    questions: types.map(([type], index) => ({
       id: `q-${type}`, type, topic: 'موضوع', difficulty: 'deep', points: 100,
       prompt: 'متن کامل پرسش', choices: ['a', 'b', 'c', 'd'].map(id => ({ id, text: 'متن گزینه' })),
-      answer: 'a', explanation: 'توضیح پاسخ درست', choiceExplanations: { b: 'علت نادرستی', c: 'علت نادرستی', d: 'علت نادرستی' }, hints: spec.mode === 'washback' ? hints : [],
+      answer: ['a', 'b', 'c', 'd'][index % 4], explanation: 'توضیح پاسخ درست', choiceExplanations: Object.fromEntries(['a', 'b', 'c', 'd'].filter((_, i) => i !== index % 4).map(id => [id, 'علت نادرستی'])), hints: spec.mode === 'washback' ? hints : [],
     })),
   }
   return [
@@ -25,6 +25,7 @@ export function examPromptFa(spec: PromptSpec, instructions: string) {
     'تمام متن‌های قابل نمایش، سؤال‌ها، گزینه‌ها، پاسخ‌ها، راهنمایی‌ها و توضیح‌ها باید فارسی روان باشند. نام کلیدها، شناسه‌ها و مقادیر قراردادی JSON را ترجمه نکنید.',
     instructions, `موضوع: ${tr(subject)}`, `هدف یادگیری: ${spec.goal === 'Test deep understanding of linear maps, canonical forms, duality, and the hypotheses behind major theorems.' ? 'ارزیابی درک عمیق موضوع' : tr(spec.goal)}`, `سطح: ${spec.level === 'Advanced graduate' ? 'تحصیلات تکمیلی پیشرفته' : tr(spec.level)}`, `سبک: ${spec.style.startsWith('Difficult but fair.') ? 'دشوار و منصفانه با تأکید بر درک مفهومی' : tr(spec.style)}`,
     `تعداد دقیق: ${total}. تعداد هر نوع: ${types.map(([type, count]) => `${type}: ${count}`).join('، ')}. نوع هر پرسش را دقیقاً از همین مقادیر انتخاب کنید.`,
+    `توزیع پاسخ‌های درست: در میان ${total} پرسش، جایگاه پاسخ درست را تا حد امکان بین هر چهار جایگاه به‌طور برابر توزیع کنید؛ اختلاف تعداد هیچ دو جایگاه بیش از یک نباشد. ترتیب را بدون الگوی تکراری قابل پیش‌بینی تغییر دهید. پس از تعیین پاسخ درست بر اساس محتوا، answer را با شناسه همان گزینه و choiceExplanations را با شناسه سه گزینه نادرست پر کنید. در متن پرسش، گزینه‌ها، راهنمایی‌ها و توضیح‌ها به حرف، شماره یا جایگاه گزینه اشاره نکنید. پاسخ‌های نمونه فقط قالب را نشان می‌دهند؛ الگوی آن‌ها را کپی نکنید.`,
     'همه پرسش‌ها، از جمله اثبات، پاسخ کوتاه و تشریحی، دقیقاً چهار گزینه و یک پاسخ درست داشته باشند. در پرسش اثبات، چهار گزینه مسیرهای اثبات باشند و تنها یکی معتبر باشد؛ خطای هر گزینه نادرست را به‌طور مشخص توضیح دهید. در دیگر انواع نیز پاسخ یا استدلال‌های محتمل را در گزینه‌ها قرار دهید.',
     'برای هر پرسش شناسه یکتا، موضوع، choices، answer، explanation و choiceExplanations بدهید. answer باید با شناسه گزینه درست یکسان باشد. عبارت‌های ریاضی را با $ یا $$ و بک‌اسلش‌های معتبر JSON بنویسید. سؤال‌ها مستقل، دقیق و متناسب با سطح باشند.',
     spec.mode === 'washback' ? 'برای هر پرسش سه راهنمایی تدریجی با هزینه‌های ۱۲، ۲۴ و ۳۸ بدهید.' : 'برای هر پرسش hints را آرایه خالی قرار دهید.',
