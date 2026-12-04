@@ -1,3 +1,4 @@
+import { createSpeechSounds } from './speechSounds'
 import { Pagination, usePagination } from './Pagination'
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, Mic, Square } from 'lucide-react'
@@ -7,7 +8,7 @@ import { makeAssessmentPrompt, makeFeynmanPrompt, parseFeynmanAssessment, parseF
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } }
 type SpeechEvent = { resultIndex: number; results: ArrayLike<SpeechResult> }
-type Recognition = { continuous: boolean; interimResults: boolean; lang: string; onresult: ((event: SpeechEvent) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void; abort: () => void }
+type Recognition = { continuous: boolean; interimResults: boolean; lang: string; onstart: (() => void) | null; onresult: ((event: SpeechEvent) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void; abort: () => void }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
 const append = (current: string, addition: string) => current + (current && !/\s$/.test(current) ? ' ' : '') + addition
 
@@ -32,6 +33,9 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
   const recognitionRef = useRef<Recognition | null>(null)
   const stopping = useRef(false)
   const checkAfterStop = useRef(false)
+  const retryTimer = useRef<number | null>(null)
+  const sound = useRef(createSpeechSounds())
+  const recording = useRef(false)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const speechAvailable = !!((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition)
   const currentPrompt = active ? makeAssessmentPrompt(active.material, active.transcript) : ''
@@ -49,7 +53,8 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
   function startSpeech() {
     const current = activeRef.current
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition
-    if (!current || !Speech || recognitionRef.current) return
+    if (!current || !Speech || recognitionRef.current || retryTimer.current !== null) return
+    sound.current.prepare()
     const recognition = new Speech()
     recognition.continuous = true
     recognition.interimResults = true
@@ -57,7 +62,16 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
     stopping.current = false
     checkAfterStop.current = false
     recognitionRef.current = recognition
+    let networkRetries = 0
+    let lastError = ''
+    recognition.onstart = () => {
+      recording.current = true
+      sound.current.play('start')
+      setListening(true)
+      setStatus('Listening...')
+    }
     recognition.onresult = event => {
+      networkRetries = 0
       let final = ''
       let draft = ''
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -70,32 +84,68 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
       setInterim(draft)
     }
     recognition.onerror = event => {
-      stopping.current = true
-      setStatus(`Speech recognition stopped: ${event.error}. You can edit or type your explanation.`)
+      if (!stopping.current) lastError = event.error
     }
     recognition.onend = () => {
-      recognitionRef.current = null
-      setListening(false)
-      if (stopping.current) {
-        if (interimRef.current.trim() && activeRef.current) updateTranscript(append(activeRef.current.transcript, interimRef.current.trim()))
-        interimRef.current = ''
-        setInterim('')
+      if (recording.current) sound.current.play('stop')
+      recording.current = false
+      if (interimRef.current.trim() && activeRef.current) updateTranscript(append(activeRef.current.transcript, interimRef.current.trim()))
+      interimRef.current = ''
+      setInterim('')
+      if (stopping.current || !activeRef.current) {
+        recognitionRef.current = null
+        setListening(false)
         if (checkAfterStop.current) { checkAfterStop.current = false; setAssessmentOpen(true) }
-      } else if (activeRef.current) {
-        // Browsers can end continuous recognition after a pause; resume until the learner stops it.
-        try { recognitionRef.current = recognition; recognition.start(); setListening(true) }
-        catch { recognitionRef.current = null; setStatus('Microphone paused. Select Start speaking to resume.') }
+        else setStatus('Microphone stopped.')
+        return
       }
+      const retryable = !lastError || lastError === 'no-speech' || lastError === 'network'
+      if (lastError === 'network') networkRetries++
+      if (!retryable || networkRetries > 3) {
+        recognitionRef.current = null
+        setListening(false)
+        setStatus(lastError === 'network'
+          ? 'Speech recognition could not reconnect. Check your connection and browser speech service, then select Start speaking to try again. Your text is saved.'
+          : `Speech recognition stopped: ${lastError}. Check microphone permissions and language, or type your explanation.`)
+        return
+      }
+      const delay = lastError === 'network' ? 1000 * 2 ** (networkRetries - 1) : 500
+      setStatus(lastError === 'network' ? `Speech service disconnected. Reconnecting (${networkRetries} of 3)...` : 'Microphone paused. Reconnecting...')
+      lastError = ''
+      retryTimer.current = window.setTimeout(() => {
+        retryTimer.current = null
+        if (stopping.current || !activeRef.current) return
+        try { recognition.start() }
+        catch {
+          recognitionRef.current = null
+          setListening(false)
+          setStatus('Could not restart speech recognition. Select Start speaking to try again.')
+        }
+      }, delay)
     }
-    try { recognition.start(); setListening(true); setStatus('Listening…'); setError('') }
-    catch { recognitionRef.current = null; setStatus('Could not start the microphone. Check its permissions or type instead.') }
+    try { recognition.start(); setListening(true); setStatus('Starting microphone...'); setError('') }
+    catch { recognitionRef.current = null; setListening(false); setStatus('Could not start the microphone. Check its permissions or type instead.') }
   }
   function stopSpeech(forCheck = false) {
     stopping.current = true
     checkAfterStop.current = forCheck
-    if (recognitionRef.current) {
+    if (retryTimer.current !== null) {
+      window.clearTimeout(retryTimer.current)
+      retryTimer.current = null
+      recognitionRef.current = null
+      setListening(false)
+      checkAfterStop.current = false
+      if (forCheck) setAssessmentOpen(true)
+      else setStatus('Microphone stopped.')
+    } else if (recognitionRef.current) {
       try { recognitionRef.current.stop() }
-      catch { recognitionRef.current = null; setListening(false); if (forCheck) setAssessmentOpen(true) }
+      catch {
+        recognitionRef.current = null
+        setListening(false)
+        if (recording.current) sound.current.play('stop')
+        recording.current = false
+        if (forCheck) setAssessmentOpen(true)
+      }
     } else if (forCheck) setAssessmentOpen(true)
   }
   useEffect(() => () => {
@@ -104,7 +154,14 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
       interimRef.current = ''
     }
     stopping.current = true
-    if (recognitionRef.current) { recognitionRef.current.onend = null; recognitionRef.current.abort(); recognitionRef.current = null }
+    if (retryTimer.current !== null) window.clearTimeout(retryTimer.current)
+    if (recording.current) sound.current.play('stop')
+    sound.current.close()
+    if (recognitionRef.current) {
+      recognitionRef.current.onstart = null; recognitionRef.current.onresult = null
+      recognitionRef.current.onerror = null; recognitionRef.current.onend = null
+      recognitionRef.current.abort(); recognitionRef.current = null
+    }
   }, [])
   async function copy(value: string) {
     try { await navigator.clipboard.writeText(value); setStatus('Prompt copied.') }
