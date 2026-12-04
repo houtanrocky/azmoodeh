@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { itemPath } from './routes'
 import { createSpeechSounds } from './speechSounds'
 import { Pagination, usePagination } from './Pagination'
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -12,9 +14,9 @@ type Recognition = { continuous: boolean; interimResults: boolean; lang: string;
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
 const append = (current: string, addition: string) => current + (current && !/\s$/.test(current) ? ' ' : '') + addition
 
-export default function Feynman({ sessions, onSave, onBack }: { sessions: FeynmanSession[]; onSave: (session: FeynmanSession) => void; onBack: () => void }) {
+export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }: { sessions: FeynmanSession[]; sessionId?: string; onOpen: (id: string) => void; onSave: (session: FeynmanSession) => void; onBack: () => void }) {
   const sessionPages = usePagination(sessions)
-  const [active, setActive] = useState<FeynmanSession | null>(null)
+  const [active, setActive] = useState<FeynmanSession | null>(() => sessions.find(session => session.id === sessionId) ?? null)
   const pointPages = usePagination(active?.material.points ?? [])
   const reminderPages = usePagination(active?.material.points ?? [])
   const activeRef = useRef(active)
@@ -170,7 +172,9 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
   function create() {
     try {
       const material = parseFeynmanMaterial(sessionJson)
-      update({ id: crypto.randomUUID(), updated: Date.now(), material, transcript: '', assessments: [] })
+      const session = { id: crypto.randomUUID(), updated: Date.now(), material, transcript: '', assessments: [] }
+      update(session)
+      onOpen(session.id)
       setSessionJson(''); setError(''); setStatus('')
     } catch (error) { setError(error instanceof Error ? error.message : 'Could not read the session.') }
   }
@@ -186,7 +190,7 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
   function leave() {
     if (interimRef.current.trim() && activeRef.current) updateTranscript(append(activeRef.current.transcript, interimRef.current.trim()))
     interimRef.current = ''; setInterim('')
-    stopSpeech(); activeRef.current = null; setActive(null); setStatus(''); setError('')
+    stopSpeech(); activeRef.current = null; setActive(null); setStatus(''); setError(''); onOpen('')
   }
 
   if (!active) return <main className="exam-library feynman-page">
@@ -203,7 +207,7 @@ export default function Feynman({ sessions, onSave, onBack }: { sessions: Feynma
       {error && <p role="alert">{error}</p>}<p role="status">{status}</p>
       <button className="primary-button" onClick={create} disabled={!sessionJson.trim()}>Create session</button>
     </section>
-    {sessions.length > 0 && <section><h2>Your sessions</h2>{sessionPages.items.map(session => <article key={session.id}><h2>{session.material.title}</h2><p>{session.assessments.length} checks · Updated {new Date(session.updated).toLocaleDateString()}</p><button className="secondary-button" onClick={() => { activeRef.current = session; setActive(session); pointPages.setPage(1); reminderPages.setPage(1); setError(''); setStatus('') }}>Open session</button></article>)}<Pagination {...sessionPages} onChange={sessionPages.setPage} label="Feynman sessions" /></section>}
+    {sessions.length > 0 && <section><h2>Your sessions</h2>{sessionPages.items.map(session => <article key={session.id}><h2>{session.material.title}</h2><p>{session.assessments.length} checks · Updated {new Date(session.updated).toLocaleDateString()}</p><Link className="secondary-button session-link" to={itemPath('feynman', session.id)}>Open session</Link></article>)}<Pagination {...sessionPages} onChange={sessionPages.setPage} label="Feynman sessions" /></section>}
   </main>
 
   return <main className="exam-library feynman-page">

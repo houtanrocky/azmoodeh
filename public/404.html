@@ -1,0 +1,8 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Opening Stillroom</title></head>
+<body><p>Opening Stillroom...</p><script>
+  // GitHub Pages serves this file for deep links. Restore the path in index.html.
+  const base = '/' + location.pathname.split('/')[1] + '/'
+  const target = location.pathname + location.search + location.hash
+  location.replace(base + '?__stillroom_path=' + encodeURIComponent(target))
+</script></body></html>

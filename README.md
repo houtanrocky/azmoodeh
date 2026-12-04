@@ -11,6 +11,12 @@ npm run dev
 
 Create a production build with `npm run build`.
 
+## Navigation and hosting
+
+Study spaces and saved sessions have URLs, including `/exams`, `/exam/<id>`, `/lecture/<id>`, and `/feynman/<id>`. Session data remains in the current browser's workspace; a link on another device requires restoring a workspace backup first.
+
+GitHub Pages uses `404.html` to restore deep links on refresh. Other static hosts must rewrite application paths to `index.html` while serving assets normally. The router uses Vite's configured base path.
+
 ## Back up your workspace
 
 Open **Workspace backup** from Study or Exams to download your exam attempts, lectures, drafts, and any saved review dates. In another browser profile, open the same screen and choose **Restore backup**. You can then resume a lecture from the saved page and turn. Restoring adds missing items and keeps progress already on that device. Older exam-only backups also work.

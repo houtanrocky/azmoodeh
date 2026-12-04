@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#f4f5f2" />
     <meta name="description" content="Practice exams, review your answers, and revisit questions you missed." />
     <script>
+      // Restore GitHub Pages deep links redirected by 404.html, before the router starts.
+      const redirected = new URLSearchParams(location.search).get('__stillroom_path')
+      if (redirected) {
+        try {
+          const destination = new URL(redirected, location.origin)
+          if (destination.origin === location.origin && destination.pathname.startsWith(location.pathname)) {
+            history.replaceState(null, '', destination.pathname + destination.search + destination.hash)
+          }
+        } catch { /* Ignore malformed redirects. */ }
+      }
       try {
         if (localStorage.getItem('stillroom.theme') === 'dark') {
           document.documentElement.dataset.theme = 'dark'

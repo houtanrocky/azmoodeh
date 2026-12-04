@@ -1,12 +1,13 @@
+import { Link } from 'react-router-dom'
+import { itemPath } from './routes'
 import { Pagination, usePagination } from './Pagination'
 import { ArrowLeft, ArrowRight, Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { makeLecturePrompt } from './lecture'
 import type { LectureSession } from './workspace'
 
-export default function LectureSetup({ sessions, onResume, onSample, onFarsiSample, onImport, onBack }: {
+export default function LectureSetup({ sessions, onSample, onFarsiSample, onImport, onBack }: {
   sessions: LectureSession[]
-  onResume: (session: LectureSession) => void
   onSample: () => void
   onFarsiSample: () => void
   onImport: () => void
@@ -64,7 +65,7 @@ export default function LectureSetup({ sessions, onResume, onSample, onFarsiSamp
       <h2 id="saved-lecture-heading">Your lectures</h2>
       {pagination.items.map(session => <article className="home-session" key={session.id}>
         <div><h3>{session.lecture.title}</h3><p>{session.completed ? 'Completed' : `Page ${session.page + 1} of ${session.lecture.pages.length}`}</p></div>
-        <button className="secondary-button" onClick={() => onResume(session)}>{session.completed ? 'Review lecture' : 'Resume lecture'}</button>
+        <Link className="secondary-button session-link" to={itemPath('lecture', session.id)}>{session.completed ? 'Review lecture' : 'Resume lecture'}</Link>
       </article>)}
       <Pagination {...pagination} onChange={pagination.setPage} label="Saved lectures" />
     </section>}
