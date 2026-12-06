@@ -1488,3 +1488,9 @@ input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px 
   .study-home { width: min(100% - 32px, 680px); padding-top: 28px; }
   .home-new-exam { padding: 20px; }
 }
+
+/* Keep mathematical notation and code in their own typefaces. */
+[lang='fa'] body, [lang='fa'] body :not(.katex, .katex *, code, pre, svg, svg *) {
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+  letter-spacing: normal;
+}
