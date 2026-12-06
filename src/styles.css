@@ -1455,3 +1455,36 @@ input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px 
   [dir='rtl'] .app-sidebar { inset: auto; border-left: 0; }
   [dir='rtl'] .sidebar-nav .sidebar-daily small { margin-right: 0; }
 }
+
+/* A quieter workspace with compact navigation and clear study actions. */
+:root:not([data-theme='dark']) {
+  --ink: #252939;
+  --muted: #737b96;
+  --line: #e3e5ef;
+  --paper: #fff;
+  --canvas: #fff;
+  --moss: #526cff;
+  --moss-dark: #405cec;
+  --moss-pale: #f0f2ff;
+}
+:root:not([data-theme='dark']) .app-sidebar { background: #fafafd; }
+:root:not([data-theme='dark']) .topbar { background: #fff; }
+:root:not([data-theme='dark']) .primary-button { background: #5069f7; border-color: #5069f7; color: #fff; }
+:root:not([data-theme='dark']) .primary-button:hover:not(:disabled) { background: #3e56df; }
+:root:not([data-theme='dark']) .sidebar-nav :is(button, a)[aria-current='page'] { background: #eeeff7; border-color: transparent; color: #252939; }
+:root:not([data-theme='dark']) .home-new-exam { background: #f7f8fd; border: 1px solid #eef0f8; }
+.sidebar-brand .brand-name { letter-spacing: -.5px; }
+.sidebar-heading small { display: none; }
+.sidebar-nav :is(button, a) { min-height: 36px; font-size: 13px; }
+.study-home { width: min(1050px, calc(100% - 72px)); padding-top: 48px; }
+.study-home h1 { font: 700 28px/1.2 Manrope, sans-serif; letter-spacing: -.5px; }
+.home-new-exam { margin: 0 0 28px; padding: 28px; border-radius: 9px; }
+.home-new-exam h2, .home-session h2 { font: 600 16px/1.4 Manrope, sans-serif; }
+.home-new-actions { margin-top: 18px; }
+.home-sessions { border-radius: 8px; }
+.home-session { padding: 18px 22px; }
+.primary-button, .secondary-button { font-size: 12px; }
+@media (max-width: 820px) {
+  .study-home { width: min(100% - 32px, 680px); padding-top: 28px; }
+  .home-new-exam { padding: 20px; }
+}
