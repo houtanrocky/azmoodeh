@@ -20,7 +20,7 @@ function database() {
     request.onblocked = () => {
       blocked = true
       connection = undefined
-      reject(new Error('Close any other Stillroom tabs and reload to upgrade the workspace.'))
+      reject(new Error('Close any other آزموده tabs and reload to upgrade the workspace.'))
     }
     request.onsuccess = () => {
       const db = request.result

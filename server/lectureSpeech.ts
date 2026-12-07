@@ -58,7 +58,7 @@ export function lectureSpeech({ key, region }: { key?: string; region?: string }
           'Ocp-Apim-Subscription-Key': key!,
           'Content-Type': 'application/ssml+xml',
           'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
-          'User-Agent': 'Stillroom',
+          'User-Agent': 'Azmoodeh',
         },
         body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${voice.locale}"><voice name="${voice.id}">${escapeXml(text)}</voice></speak>`,
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
@@ -84,5 +84,5 @@ export function lectureSpeech({ key, region }: { key?: string; region?: string }
       void respond(req, res)
     })
   }
-  return { name: 'stillroom-lecture-speech', configureServer: install, configurePreviewServer: install }
+  return { name: 'azmoodeh-lecture-speech', configureServer: install, configurePreviewServer: install }
 }

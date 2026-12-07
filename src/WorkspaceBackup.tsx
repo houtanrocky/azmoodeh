@@ -24,7 +24,7 @@ export default function WorkspaceBackup({ ready, backLabel, onBack, onRestored }
       const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = url
-      link.download = 'stillroom-workspace.json'
+      link.download = 'azmoodeh-workspace.json'
       document.body.append(link)
       link.click()
       link.remove()

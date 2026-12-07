@@ -208,7 +208,7 @@ export function parseWorkspaceBackup(raw: string): Workspace {
   if (backup.format === 'stillroom-library-v1') {
     return { attempts: keyed(backup.attempts, 'Exam attempts', readAttempt), lectures: [], reviewDates: [], dailySubjects: [], dailyQuestions: [], feynmanSessions: [] }
   }
-  if (backup.format !== workspaceFormat) throw new Error('Choose a Stillroom workspace or exam library backup.')
+  if (backup.format !== workspaceFormat) throw new Error('Choose a آزموده workspace or exam library backup.')
   const dailySubjects = keyed(backup.dailySubjects ?? [], 'Daily subjects', (value, path) => {
     const subject = record(value, path)
     const name = id(subject.name, `${path} name`)

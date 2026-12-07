@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f4f5f2" />
-    <meta name="description" content="Practice exams, review your answers, and revisit questions you missed." />
+    <meta name="description" content="آزمون تمرینی بدهید، پاسخ‌هایتان را مرور کنید و پرسش‌های دشوار را دوباره حل کنید." />
     <script>
       // Restore GitHub Pages deep links redirected by 404.html, before the router starts.
       const redirected = new URLSearchParams(location.search).get('__stillroom_path')
@@ -17,9 +17,9 @@
         } catch { /* Ignore malformed redirects. */ }
       }
       try {
-        if (localStorage.getItem('stillroom.language') === 'fa') {
-          document.documentElement.lang = 'fa'
-          document.documentElement.dir = 'rtl'
+        if (localStorage.getItem('stillroom.language') === 'en') {
+          document.documentElement.lang = 'en'
+          document.documentElement.dir = 'ltr'
         }
         if (localStorage.getItem('stillroom.theme') === 'dark') {
           document.documentElement.dataset.theme = 'dark'
@@ -29,9 +29,9 @@
         if (scale >= 0.9 && scale <= 1.2) document.documentElement.style.zoom = String(scale)
       } catch {}
     </script>
-    <link rel="icon" type="image/svg+xml" href="/stillroom.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/stillroom-apple-touch.png" />
-    <title>Stillroom | Exam practice</title>
+    <link rel="icon" type="image/svg+xml" href="/azmoodeh.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/azmoodeh-apple-touch.png" />
+    <title>آزموده | تمرین و مرور آزمون</title>
   </head>
   <body>
     <div id="root"></div>

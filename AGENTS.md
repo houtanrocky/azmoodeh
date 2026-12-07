@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Stillroom is a browser based exam practice app built with React, Vite, and TypeScript. Application code lives in `src/`: `App.tsx` contains the screens and exam flows, `exam.ts` defines and validates the exam data format, `RichText.tsx` renders Markdown and math, and `styles.css` contains the visual system and responsive rules. `main.tsx` is the app entry point. Static assets belong in `public/`; product decisions and requirements are in `docs/product-brief.md`. There is no test directory or configured test framework.
+آزموده is a browser based exam practice app built with React, Vite, and TypeScript. Application code lives in `src/`: `App.tsx` contains the screens and exam flows, `exam.ts` defines and validates the exam data format, `RichText.tsx` renders Markdown and math, and `styles.css` contains the visual system and responsive rules. `main.tsx` is the app entry point. Static assets belong in `public/`; product decisions and requirements are in `docs/product-brief.md`. There is no test directory or configured test framework.
 
 ## Build, Test, and Development Commands
 

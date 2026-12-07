@@ -6,7 +6,7 @@ import { lectureSpeech } from './server/lectureSpeech'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'STILLROOM_AZURE_SPEECH_')
   return {
-    base: process.env.GITHUB_ACTIONS ? '/stillroom/' : '/',
+    base: process.env.GITHUB_ACTIONS ? `/${process.env.GITHUB_REPOSITORY?.split('/')[1] || 'azmoodeh'}/` : '/',
     plugins: [
       react(),
       lectureSpeech({
@@ -18,18 +18,20 @@ export default defineConfig(({ mode }) => {
         injectRegister: null,
         manifest: {
           id: './',
-          name: 'Stillroom',
-          short_name: 'Stillroom',
-          description: 'Practice exams and review your answers.',
+          name: 'آزموده',
+          short_name: 'آزموده',
+          description: 'تمرین آزمون و مرور پاسخ‌ها',
+          lang: 'fa',
+          dir: 'rtl',
           start_url: './',
           scope: './',
           display: 'standalone',
           theme_color: '#f4f5f2',
           background_color: '#f4f5f2',
           icons: [
-            { src: 'stillroom-192.png', sizes: '192x192', type: 'image/png' },
-            { src: 'stillroom-512.png', sizes: '512x512', type: 'image/png' },
-            { src: 'stillroom-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: 'azmoodeh-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'azmoodeh-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'azmoodeh-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         workbox: {

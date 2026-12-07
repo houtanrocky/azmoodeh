@@ -73,7 +73,7 @@ const approaches = [
 
 export function makeDailyPrompt(subject: DailySubject, day: string, variant: number, previous: DailyQuestion[]) {
   if (isFarsi()) return dailyPromptFa(subject, day, variant, previous)
-  return `Write exactly one Question of the Day for Stillroom.
+  return `Write exactly one Question of the Day for آزموده.
 Subject: ${subject.name}
 Date: ${day}
 Learner preferences: ${subject.guidance || 'Choose a challenging but fair question.'}
@@ -82,7 +82,7 @@ Suggested approach: ${approaches[variant % approaches.length]} Use another appro
 Avoid repeating these recent prompts:
 ${previous.length ? previous.map(item => `- ${item.question.prompt}`).join('\n') : '(None yet.)'}
 
-Return one JSON object with no prose or Markdown fences. Preserve the format, subject, and date exactly. Keep the questions array to one item. Choose the type that fits the skill, but give every question exactly four options with one correct answer. For a proof question, the four options should be possible proofs or proof approaches, exactly one valid; explain each flaw. For short-answer questions offer four concise answers, and for free-response questions offer four explanations or derivations. Include a worked explanation, a specific topic label, and optional progressive hints. Format hints as objects with label, text, and non-negative numeric cost (for example 12, 24, and 38); plain-text hint strings are also accepted and Stillroom will assign their labels and costs. For every question, use four distinct choice IDs, one correct answer ID, and an explanation for every incorrect choice in choiceExplanations. Use delimited LaTeX with JSON-escaped backslashes where needed.
+Return one JSON object with no prose or Markdown fences. Preserve the format, subject, and date exactly. Keep the questions array to one item. Choose the type that fits the skill, but give every question exactly four options with one correct answer. For a proof question, the four options should be possible proofs or proof approaches, exactly one valid; explain each flaw. For short-answer questions offer four concise answers, and for free-response questions offer four explanations or derivations. Include a worked explanation, a specific topic label, and optional progressive hints. Format hints as objects with label, text, and non-negative numeric cost (for example 12, 24, and 38); plain-text hint strings are also accepted and آزموده will assign their labels and costs. For every question, use four distinct choice IDs, one correct answer ID, and an explanation for every incorrect choice in choiceExplanations. Use delimited LaTeX with JSON-escaped backslashes where needed.
 
 ${JSON.stringify({
     format: dailyFormat, date: day, subject: subject.name, title: `${subject.name} daily question`, mode: 'washback',
