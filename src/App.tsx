@@ -194,6 +194,7 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
 
 export default function App() {
   const { i18n } = useTranslation()
+  const mistakePickerId = useId()
   const sampleExam = isFarsi() ? demoExamFa : demoExam
   const language = i18n.language === 'fa' ? 'fa' : 'en'
   useEffect(() => {
@@ -988,19 +989,21 @@ export default function App() {
         </label>
         <p>{mistakes.length ? isFarsi() ? `${pickedMistakes.length} مورد انتخاب شد. پرامپت شامل پرسش‌ها، پاسخ‌ها و راه‌حل‌های شماست.` : `${pickedMistakes.length} selected. The prompt includes their questions, answers, and written work.` : tr('Questions you missed, skipped, or used hints on will appear here.')}</p>
         <div className="mistake-options">
-          {mistakePages.items.map(entry => {
-            const summary = entry.question.prompt.replace(/\s+/g, ' ')
-            return <label key={entry.key}>
-              <input type="checkbox" checked={selectedMistakes.includes(entry.key)} onChange={event => {
-                const checked = event.target.checked
-                setSelectedMistakes(keys => checked ? [...keys, entry.key] : keys.filter(key => key !== entry.key))
-                setPromptCopied(false)
-              }} />
-              <span>
-                <b>{entry.topic}</b> | {entry.skipped ? tr("Skipped") : entry.outcome === 'needs review' ? tr("Needs review") : tr("Used hints")} | {entry.examTitle}
-                <span className="mistake-question">{summary.length > 160 ? `${summary.slice(0, 157)}...` : summary}</span>
-              </span>
-            </label>
+          {mistakePages.items.map((entry, index) => {
+            const optionId = `${mistakePickerId}-${mistakePages.offset + index}`
+            return <div key={entry.key} className="mistake-option">
+              <label>
+                <input type="checkbox" aria-describedby={optionId} checked={selectedMistakes.includes(entry.key)} onChange={event => {
+                  const checked = event.target.checked
+                  setSelectedMistakes(keys => checked ? [...keys, entry.key] : keys.filter(key => key !== entry.key))
+                  setPromptCopied(false)
+                }} />
+                <span>
+                  <b>{entry.topic}</b> | {entry.skipped ? tr("Skipped") : entry.outcome === 'needs review' ? tr("Needs review") : tr("Used hints")} | {entry.examTitle}
+                </span>
+              </label>
+              <div id={optionId}><Content className="mistake-question" text={entry.question.prompt} /></div>
+            </div>
           })}
         </div>
         <Pagination {...mistakePages} onChange={mistakePages.setPage} label="Questions to revisit" />
