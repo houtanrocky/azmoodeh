@@ -1,5 +1,4 @@
-import { isFarsi } from './i18n'
-import { tr } from './i18n'
+import { displayNumber, isFarsi, tr } from './i18n'
 ﻿import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Copy } from 'lucide-react'
 import { AnswerHistory } from './AnswerHistory'
@@ -7,6 +6,8 @@ import { defaultPrompt, makePrompt } from './examPrompt'
 import type { Exam, QuestionType } from './exam'
 import { mistakeSource, type QuestionHistoryEntry } from './questionHistory'
 import { studyInstructions } from './studyPurpose'
+import NumberField from './NumberField'
+import { searchableText } from './persian'
 
 const pageSize = 10
 const selectionLimit = 60
@@ -35,9 +36,9 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
   const topics = useMemo(() => Array.from(new Map(incorrect.map(entry => [entry.topicKey, entry.topic]))).sort((a, b) => a[1].localeCompare(b[1])), [incorrect])
   const exams = useMemo(() => Array.from(new Set(incorrect.map(entry => entry.examTitle))).sort((a, b) => a.localeCompare(b)), [incorrect])
   const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
+    const query = searchableText(search)
     return incorrect.filter(entry => (!topic || entry.topicKey === topic) && (!exam || entry.examTitle === exam) && (!type || questionType(entry) === type) &&
-      (!query || [entry.question.prompt, entry.topic, entry.examTitle, entry.learnerAnswer, entry.firstIncorrectAnswer, entry.question.choices.find(choice => choice.id === entry.question.answer)?.text, entry.question.expectedAnswer].some(value => value?.toLocaleLowerCase().includes(query))))
+      (!query || [entry.question.prompt, entry.topic, entry.examTitle, entry.learnerAnswer, entry.firstIncorrectAnswer, entry.question.choices.find(choice => choice.id === entry.question.answer)?.text, entry.question.expectedAnswer].some(value => value && searchableText(value).includes(query))))
   }, [incorrect, search, topic, exam, type])
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -80,7 +81,7 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
       <label>{tr("Question type")}<select value={type} onChange={event => changeFilter(setType, event.target.value)}><option value="">{tr("All types")}</option>{Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}</select></label>
     </div>
     <div className="mistakes-selection">
-      <label>{tr("Number to select")}<input type="number" min={1} max={selectionLimit} value={count} onChange={event => setCount(Math.max(1, Math.min(selectionLimit, Math.floor(Number(event.target.value) || 1))))} /></label>
+      <label>{tr("Number to select")}<NumberField min={1} max={selectionLimit} value={count} onValue={value => setCount(Math.max(1, Math.min(selectionLimit, Math.floor(Number(value) || 1))))} /></label>
       <button className="secondary-button" onClick={selectCount} disabled={!filtered.length}>{tr("Select first")}{' '}{Math.min(count, filtered.length)} {' '}{tr("matching")}</button>
       <button className="secondary-button" onClick={() => { setSelected([]); setPromptOpen(false) }} disabled={!selected.length}>{tr("Clear selection")}</button>
       <span>{selectedEntries.length} {' '}{tr("selected (max")}{' '}{selectionLimit}{tr("); selection stays when filters change.")}</span>
@@ -97,7 +98,7 @@ export default function MistakesPage({ history, ready, onBack, onImport }: {
       <div className="mistakes-actions"><button className="primary-button" onClick={copy}><Copy size={14} /> {' '}{tr("Copy prompt")}</button><button className="secondary-button" onClick={onImport}>{tr("Import exam JSON")}</button></div>
       <p role="status">{tr(copyStatus)}</p>
     </section>}
-    <p role="status">{!ready ? tr("Loading answers…") : isFarsi() ? `${filtered.length} پاسخ منطبق.` : `${filtered.length} matching ${filtered.length === 1 ? 'answer' : 'answers'}.`}</p>
+    <p role="status">{!ready ? tr("Loading answers…") : isFarsi() ? `${displayNumber(filtered.length)} پاسخ پیدا شد.` : `${filtered.length} matching ${filtered.length === 1 ? 'answer' : 'answers'}.`}</p>
     {ready && !incorrect.length && <p>{tr("No incorrect answers yet.")}</p>}
     {shown.map(entry => <article key={entry.key}>
       <label className="mistake-select"><input type="checkbox" checked={selected.includes(entry.key)} disabled={!selected.includes(entry.key) && selected.length >= selectionLimit} onChange={() => toggle(entry.key)} /><span>{tr("Select for practice")}</span></label>

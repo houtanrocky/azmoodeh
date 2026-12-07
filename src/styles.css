@@ -1427,10 +1427,12 @@ input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px 
   .choice-text { font-size: 14px; }
 }
 @media (max-width: 540px) {
+  body { min-width: 0; }
   .topbar { grid-template-columns: auto auto auto auto minmax(0, 1fr); }
   .topbar .brand { grid-column: 1 / 4; }
   .topbar .language-switch { grid-column: 4 / -1; justify-self: end; }
   .topbar-navigation { grid-column: auto; }
+  .session-open .topbar-navigation { grid-column: 1 / -1; }
 }
 
 .language-switch select { border: 1px solid var(--line); border-radius: 6px; padding: 6px; color: var(--ink); background: var(--paper); }
@@ -1493,3 +1495,18 @@ input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px 
 }
 
 :root:dir(rtl) :is(#study-json, #explanation-json):placeholder-shown { direction: rtl; text-align: start; }
+
+.rich-text :is(p, li, h1, h2, h3, h4, h5, h6, pre) { text-align: start; }
+.rich-text :is(.katex, .katex-display, code, pre) { unicode-bidi: isolate; }
+.rich-text .katex-display > .katex { min-width: max-content; }
+
+.import-exam-preview { margin-block-start: 16px; }
+.import-exam-preview h3 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+.import-exam-preview p { margin: 6px 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.import-exam-preview dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin-block: 16px; }
+.import-exam-preview dl div { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.import-exam-preview dt { color: var(--muted); font-size: 12px; }
+.import-exam-preview dd { margin: 3px 0 0; font-weight: 600; font-size: 13px; }
+.import-preview-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.question-sources { margin-block-start: 10px; padding-block-start: 8px; border-block-start: 1px solid var(--line); font-size: 12px; }
+.question-sources ul { margin-block: 4px 0; padding-inline-start: 20px; overflow-wrap: anywhere; }

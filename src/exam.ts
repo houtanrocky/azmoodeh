@@ -14,6 +14,7 @@ export type Question = {
   rubric?: string
   explanation: string
   choiceExplanations?: Record<string, string>
+  sourceReferences?: string[]
   hints: Hint[]
   topic?: string
   difficulty?: string
@@ -283,15 +284,19 @@ export function validateExam(value: unknown): Exam {
       if (!isRecord(rawHint) || typeof rawHint.label !== 'string' || typeof rawHint.text !== 'string' || typeof rawHint.cost !== 'number' || !Number.isFinite(rawHint.cost) || rawHint.cost < 0) throw new Error(`Question ${index + 1}, hint ${hintIndex + 1} needs a label, text, and non-negative numeric cost.`)
       return keep(rawHint, ['label', 'text', 'cost']) as unknown as Hint
     }) : []
+    const references = question.sourceReferences
+    if (references !== undefined && (!Array.isArray(references) || references.some(reference => typeof reference !== 'string' || !reference.trim()))) {
+      throw new Error(`Question ${index + 1} sourceReferences must be an array of non-empty strings.`)
+    }
+    const sourceReferences = Array.isArray(references) ? [...new Set(references.map(reference => reference.trim()))] : undefined
     let choiceExplanations: Record<string, string> | undefined
-    if (question.choiceExplanations !== undefined) {
-      const rawExplanations = question.choiceExplanations
-      if (!choices.length || !isRecord(rawExplanations)) return { ...keep(question, ['id', 'prompt', 'answer', 'expectedAnswer', 'rubric', 'explanation', 'topic', 'difficulty', 'points']), explanation: typeof question.explanation === 'string' ? question.explanation : '', type, choices, hints } as Question
+    const rawExplanations = question.choiceExplanations
+    if (choices.length && isRecord(rawExplanations)) {
       const wrongChoices = choices.filter(choice => choice.id !== question.answer)
       for (const choice of wrongChoices) if (typeof rawExplanations[choice.id] !== 'string' || !(rawExplanations[choice.id] as string).trim()) throw new Error(`Question ${index + 1} needs a non-empty choice explanation for ${choice.id}.`)
       choiceExplanations = Object.fromEntries(wrongChoices.map(choice => [choice.id, rawExplanations[choice.id]])) as Record<string, string>
     }
-    return { ...keep(question, ['id', 'prompt', 'answer', 'expectedAnswer', 'rubric', 'explanation', 'topic', 'difficulty', 'points']), explanation: typeof question.explanation === 'string' ? question.explanation : '', type, choices, hints, ...(choiceExplanations ? { choiceExplanations } : {}) } as Question
+    return { ...keep(question, ['id', 'prompt', 'answer', 'expectedAnswer', 'rubric', 'explanation', 'topic', 'difficulty', 'points']), explanation: typeof question.explanation === 'string' ? question.explanation : '', type, choices, hints, ...(choiceExplanations ? { choiceExplanations } : {}), ...(sourceReferences?.length ? { sourceReferences } : {}) } as Question
   })
   if (new Set(questions.map(question => question.id)).size !== questions.length) throw new Error('Question ids must be unique.')
   if (exam.hideOptionsUntilWork !== undefined && typeof exam.hideOptionsUntilWork !== 'boolean') throw new Error('hideOptionsUntilWork must be true or false.')

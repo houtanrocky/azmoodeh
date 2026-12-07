@@ -1,4 +1,5 @@
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import { createElement, type ComponentPropsWithoutRef } from 'react'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import type { Root, RootContent } from 'mdast'
@@ -20,8 +21,20 @@ const normalizeWrappedMath: Plugin<[], Root> = function () {
     }
 
     collectLiteralRanges(tree)
-    // Markdown treats backslash parentheses as punctuation escapes. Convert math before rendering.
-    const normalized = source.replace(/(?<!\\)((?:\\\\)*)\\\(([^\r\n]*?)(?<!\\)\\\)/g,
+    // Markdown treats backslash math delimiters as punctuation escapes.
+    const display = source.replace(/^[ \t]{0,3}\\\[([\s\S]*?)(?<!\\)\\\][ \t]*(?=\r?$)/gm,
+      (match: string, formula: string, start: number) => {
+        const end = start + match.length
+        if (!formula.trim() || literalRanges.some(range => start < range.end && end > range.start)) return match
+        return `\n\n$$\n${formula.trim()}\n$$\n\n`
+      })
+    if (display !== source) {
+      source = display
+      tree = this.parse(source) as Root
+      literalRanges.length = 0
+      collectLiteralRanges(tree)
+    }
+    const inline = source.replace(/(?<!\\)((?:\\\\)*)\\\(([^\r\n]*?)(?<!\\)\\\)/g,
       (match: string, escapes: string, formula: string, offset: number) => {
         const start = offset + escapes.length
         const end = offset + match.length
@@ -30,8 +43,8 @@ const normalizeWrappedMath: Plugin<[], Root> = function () {
         const delimiter = '$'.repeat(longestDollarRun + 1)
         return `${escapes}${delimiter} ${formula.trim()} ${delimiter}`
       })
-    if (normalized !== source) {
-      source = normalized
+    if (inline !== source) {
+      source = inline
       tree = this.parse(source) as Root
     }
 
@@ -61,6 +74,20 @@ const normalizeWrappedMath: Plugin<[], Root> = function () {
   }
 }
 
+function prose<K extends 'p' | 'li' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'>(tag: K) {
+  return ({ node: _, ...props }: ComponentPropsWithoutRef<K> & { node?: unknown }) =>
+    createElement(tag, { ...props, dir: 'auto' })
+}
+
+const components: Components = {
+  p: prose('p'), li: prose('li'), h1: prose('h1'), h2: prose('h2'), h3: prose('h3'),
+  h4: prose('h4'), h5: prose('h5'), h6: prose('h6'),
+  span: ({ node: _, className, ...props }) => <span {...props} className={className}
+    dir={className?.split(' ').some(name => name === 'katex' || name === 'katex-display') ? 'ltr' : props.dir} />,
+  pre: ({ node: _, ...props }) => <pre {...props} dir="ltr" />,
+  code: ({ node: _, ...props }) => <code {...props} dir="ltr" />,
+}
+
 export default function RichText({ text, className = '' }: { text: string; className?: string }) {
-  return <div dir="auto" className={`rich-text ${className}`}><ReactMarkdown remarkPlugins={[remarkMath, normalizeWrappedMath]} rehypePlugins={[rehypeKatex]}>{text}</ReactMarkdown></div>
+  return <div dir="auto" className={`rich-text ${className}`}><ReactMarkdown components={components} remarkPlugins={[remarkMath, normalizeWrappedMath]} rehypePlugins={[rehypeKatex]}>{text}</ReactMarkdown></div>
 }

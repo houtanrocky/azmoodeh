@@ -41,6 +41,7 @@ export const tr = (key: string, values: Record<string, string> = {}) => {
         'needs a grading rubric.': 'به معیار ارزیابی نیاز دارد.', 'explanation must be a string.': 'توضیح باید متن باشد.',
         'points must be a non-negative number.': 'امتیاز باید عددی نامنفی باشد.',
         'is written-response type and should not include choices.': 'پاسخ نوشتاری دارد و نباید گزینه داشته باشد.',
+        'sourceReferences must be an array of non-empty strings.': 'باید در sourceReferences فهرستی از ارجاع‌های متنی غیرخالی داشته باشد.',
       }
       if (details[question[2]]) return `پرسش ${displayNumber(Number(question[1]))} ${details[question[2]]}`
     }

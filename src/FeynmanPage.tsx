@@ -269,11 +269,11 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
     <section className="feynman-form"><h2>{tr("Create a session")}</h2><p>{tr("Describe the topic, copy the prompt to your AI tool, then paste its JSON response below.")}</p>
       <label>{tr("Topic")}<input value={topic} onChange={event => setTopic(event.target.value)} placeholder={tr("What would you like to explain?")} /></label>
       <label>{tr("Level")}<input value={level} onChange={event => setLevel(event.target.value)} placeholder={tr("For example, introductory")} /></label>
-      <label>{tr("Speech language (language tag)")}<input value={language} onChange={event => setLanguage(event.target.value)} placeholder="en-US" /></label>
+      <label>{tr("Speech language (language tag)")}<input value={language} onChange={event => setLanguage(event.target.value)} placeholder={isFarsi() ? "fa-IR" : "en-US"} /></label>
       <label>{tr("Source notes (optional)")}<textarea value={source} onChange={event => setSource(event.target.value)} rows={4} /></label>
       <label>{tr("Session prompt")}<textarea ref={promptRef} readOnly rows={7} value={makeFeynmanPrompt(topic, level, language, source)} onFocus={event => event.currentTarget.select()} /></label>
       <button className="secondary-button" disabled={!topic.trim()} onClick={() => void copy(makeFeynmanPrompt(topic, level, language, source))}><Copy size={14} /> {' '}{tr("Copy session prompt")}</button>
-      <label>{tr("Session JSON")}<textarea value={sessionJson} onChange={event => setSessionJson(event.target.value)} rows={6} placeholder={tr("Paste the AI response here")} /></label>
+      <label>{tr("Session JSON")}<textarea dir="ltr" spellCheck={false} value={sessionJson} onChange={event => setSessionJson(event.target.value)} rows={6} placeholder={tr("Paste the AI response here")} /></label>
       {error && <p role="alert">{tr(error)}</p>}<p role="status">{tr(status)}</p>
       <button className="primary-button" onClick={create} disabled={!sessionJson.trim()}>{tr("Create session")}</button>
     </section>
@@ -287,7 +287,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       <section className="feynman-explanation"><h2>{tr("Your explanation")}</h2>
         <p>{tr("Speak naturally or edit the text. Your explanation is saved as you go.")}</p>
         <label htmlFor="feynman-transcript">{tr("Explanation")}</label>
-        <textarea id="feynman-transcript" value={interim ? append(active.transcript, interim) : active.transcript} onChange={event => {
+        <textarea dir="auto" id="feynman-transcript" value={interim ? append(active.transcript, interim) : active.transcript} onChange={event => {
           pauseSpeechForEditing()
           interimRef.current = ''; setInterim(''); updateTranscript(event.target.value)
         }} rows={16} />
@@ -304,7 +304,7 @@ export default function Feynman({ sessions, sessionId, onOpen, onSave, onBack }:
       <h2 id="feynman-check-title">{tr("Check your explanation")}</h2><p>{tr("Copy the prompt into your AI tool and paste the structured JSON response here.")}</p>
       <label>{tr("Assessment prompt")}<textarea ref={promptRef} readOnly rows={8} value={currentPrompt} onFocus={event => event.currentTarget.select()} /></label>
       <button className="secondary-button" onClick={() => void copy(currentPrompt)}><Copy size={14} /> {' '}{tr("Copy prompt")}</button>
-      <label>{tr("Assessment JSON")}<textarea rows={7} value={assessmentJson} onChange={event => setAssessmentJson(event.target.value)} placeholder={tr("Paste the AI response here")} /></label>
+      <label>{tr("Assessment JSON")}<textarea dir="ltr" spellCheck={false} rows={7} value={assessmentJson} onChange={event => setAssessmentJson(event.target.value)} placeholder={tr("Paste the AI response here")} /></label>
       {error && <p role="alert">{tr(error)}</p>}<p role="status">{tr(status)}</p>
       <div className="feynman-actions"><button className="secondary-button" onClick={() => setAssessmentOpen(false)}>{tr("Cancel")}</button><button className="primary-button" disabled={!assessmentJson.trim()} onClick={assess}>{tr("Show assessment")}</button></div>
     </section></div>}

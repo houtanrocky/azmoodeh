@@ -1,5 +1,4 @@
-import { tr } from './i18n'
-import { isFarsi } from './i18n'
+import { displayNumber, isFarsi, tr } from './i18n'
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, Copy, RotateCcw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import type { RunData } from './App'
@@ -7,8 +6,7 @@ import { dailyHistory, dailyStatus, dailyTasks, localDay, makeDailyPrompt, quest
 import { DailyChecklist } from './DailyChecklist'
 import { parseDailyQuestion } from './exam'
 
-const fromDay = (day: string) => new Date(day + 'T12:00:00Z')
-const toDay = (date: Date) => date.toISOString().slice(0, 10)
+import { addDays, calendarMonth, fromDay, toDay } from './dailyCalendar'
 const statusLabels = {
   missing: 'No question',
   available: 'Ready to solve',
@@ -29,7 +27,8 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
   onOpen: (subject: DailySubject, question: DailyQuestion) => void
   onBack: () => void
 }) {
-  const locale = isFarsi() ? 'fa-IR-u-ca-gregory' : 'en'
+  const persian = isFarsi()
+  const locale = persian ? 'fa-IR-u-ca-persian' : 'en'
   const dateLabel = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
   const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const [adding, setAdding] = useState(false)
@@ -46,10 +45,7 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
 
   const subject = subjects.find(item => item.id === selection?.subjectId) ?? subjects[0]
   const day = selection?.day && selection.day <= today ? selection.day : today
-  const month = day.slice(0, 7)
-  const first = fromDay(month + '-01')
-  const length = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
-  const offset = (first.getUTCDay() + 6) % 7
+  const { first, next, previous, length, offset } = calendarMonth(day, persian)
   const subjectQuestions = useMemo(() => new Map(questions.filter(item => item.subjectId === subject?.id).map(item => [item.day, item])), [questions, subject])
   const history = useMemo(() => dailyHistory(attempts), [attempts])
   const records = (item: DailyQuestion | undefined) => item ? history.get(JSON.stringify([item.id, item.version])) ?? [] : []
@@ -70,10 +66,9 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
 
   function moveMonth(amount: number) {
     if (!subject) return
-    const date = new Date(first)
-    date.setUTCMonth(date.getUTCMonth() + amount)
-    const next = toDay(date)
-    select(subject.id, next.slice(0, 7) === today.slice(0, 7) ? today : next)
+    const target = amount < 0 ? previous : next
+    const currentMonth = calendarMonth(today, persian).first
+    select(subject.id, target.getTime() === currentMonth.getTime() ? today : toDay(target))
   }
 
   async function addSubject() {
@@ -158,7 +153,7 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
             const value = event.target.value
             setDrafts(previous => ({ ...previous, [draftKey]: value }))
             setError('')
-          }} rows={5} spellCheck={false} /></label>
+          }} rows={5} dir="ltr" spellCheck={false} /></label>
           {error && <p role="alert">{tr(error)}</p>}
           <button className="primary-button" disabled={saving || !raw.trim()} onClick={saveQuestion}>{tr("Save daily question")}</button>
         </>}
@@ -167,20 +162,20 @@ export default function DailyQuestions({ subjects, questions, attempts, today, s
         <div className="daily-month">
           <button type="button" className="icon-button" aria-label={tr("Previous month")} disabled={saving} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></button>
           <h2>{monthLabel.format(first)}</h2>
-          <button type="button" className="icon-button" aria-label={tr("Next month")} disabled={saving || month >= today.slice(0, 7)} onClick={() => moveMonth(1)}><ChevronRight size={16} /></button>
+          <button type="button" className="icon-button" aria-label={tr("Next month")} disabled={saving || toDay(next) > today} onClick={() => moveMonth(1)}><ChevronRight size={16} /></button>
         </div>
         <div className="daily-calendar">
-          {(isFarsi() ? ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(weekday => <span className="daily-weekday" key={weekday}>{weekday}</span>)}
+          {(persian ? ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(weekday => <span className="daily-weekday" key={weekday}>{weekday}</span>)}
           {Array.from({ length: offset }, (_, i) => <span key={`space-${i}`} />)}
           {Array.from({ length }, (_, i) => {
-            const date = `${month}-${String(i + 1).padStart(2, '0')}`
+            const date = toDay(addDays(first, i))
             const item = subjectQuestions.get(date)
             const status = dailyStatus(item, records(item))
             return <button type="button" key={date} data-status={status} aria-current={date === today ? 'date' : undefined}
               aria-pressed={date === day} disabled={date > today || saving}
               aria-label={`${dateLabel.format(fromDay(date))}, ${date === today ? `${tr('today')}, ` : ''}${tr(date > today ? 'Upcoming' : statusLabels[status])}`}
               onClick={() => select(subject.id, date)}>
-              {i + 1}
+              {displayNumber(i + 1)}
               {status === 'solved' ? <Check size={12} aria-hidden="true" /> : status === 'later' ? <Clock3 size={11} aria-hidden="true" /> : status !== 'missing' ? <i aria-hidden="true" /> : null}
             </button>
           })}

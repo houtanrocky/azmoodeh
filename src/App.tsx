@@ -28,6 +28,9 @@ import WorkspaceBackup from './WorkspaceBackup'
 import type { LectureSession } from './workspace'
 import { dailyTasks, isDay, localDay, recordDailySolve, type DailyAttempt, type DailyQuestion, type DailySelection, type DailySubject } from './daily'
 import DailyQuestions from './DailyQuestions'
+import NumberField from './NumberField'
+import ImportExamPreview from './ImportExamPreview'
+import QuestionSources from './QuestionSources'
 import { DailyCelebration, DailyReminder } from './DailyChecklist'
 
 export type RunData = { id: string; updated: number; completed?: boolean; exam: Exam; mode: Exam['mode']; index: number; answers: Record<string, string>; firstAnswers?: Record<string, string>; responses: Record<string, string>; selfGrades: Record<string, 'met' | 'review'>; committed: string[]; hints: Record<string, number>; work: Record<string, string>; revealedChoices: string[]; explanations: Record<string, string>; seconds: number; paused: boolean; studyGuideOpen: boolean; review?: ReviewHistory; daily?: DailyAttempt }
@@ -151,8 +154,8 @@ function ResultDetails({ run, history, onImport }: { run: RunData; history: Ques
         {promptOpen && <>
           <p>{tr('Use the {{count}} questions you missed or skipped to build a new exam. Copy the prompt into your AI tool, then import the JSON it returns.', { count: displayNumber(missed.length) })}</p>
           <div className="prompt-fields">
-            <div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([['multiple-choice', 'Multiple choice'], ['short-answer', 'Short answer'], ['free-response', 'Written response'], ['proof', 'Proof']] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><input aria-label={`${tr(label)} ${tr("question count")}`} type="number" min={0} max={60} value={spec.questionCounts[type]} onChange={event => {
-              const value = Number(event.target.value)
+            <div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(spec.questionCounts).reduce((sum, count) => sum + count, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([['multiple-choice', 'Multiple choice'], ['short-answer', 'Short answer'], ['free-response', 'Written response'], ['proof', 'Proof']] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><NumberField aria-label={`${tr(label)} ${tr("question count")}`} min={0} max={60} value={spec.questionCounts[type]} onValue={text => {
+              const value = Number(text)
               setSpec(current => {
                 const otherTotal = Object.entries(current.questionCounts).reduce((sum, [key, count]) => sum + (key === type ? 0 : count), 0)
                 const count = Math.max(otherTotal ? 0 : 1, Math.min(60 - otherTotal, Number.isFinite(value) ? value : 1))
@@ -240,6 +243,8 @@ export default function App() {
   const [examFilter, setExamFilter] = useState<'all' | 'in-progress' | 'completed'>('all')
   const [error, setError] = useState('')
   const [jsonOpen, setJsonOpen] = useState(false)
+  const [importPreview, setImportPreview] = useState<Exam | null>(null)
+  const [attachNotes, setAttachNotes] = useState(false)
   const [jsonText, setJsonText] = useState('')
   const [confirmFinish, setConfirmFinish] = useState(false)
   const [focus, setFocus] = useState(false)
@@ -357,15 +362,18 @@ export default function App() {
   const source = sourceDrafts[purpose] ?? ''
   const purposeDetails = studyPurposes[purpose]
   const lecturePages = Number(lecturePrompt.pages)
-  const promptReady = promptKind === 'lecture' ? Number.isInteger(lecturePages) && lecturePages >= 1 && lecturePages <= 20 : purpose === 'mistakes' ? pickedMistakes.length > 0 : purpose === 'general' || Boolean(source.trim())
+  const usesAttachment = purpose === 'review' && attachNotes
+  const promptReady = promptKind === 'lecture' ? Number.isInteger(lecturePages) && lecturePages >= 1 && lecturePages <= 20 : purpose === 'mistakes' ? pickedMistakes.length > 0 : purpose === 'general' || usesAttachment || Boolean(source.trim())
   const makeCurrentPrompt = () => promptOpen && promptReady ? promptKind === 'lecture' ? makeLecturePrompt(lecturePrompt.topic, lecturePrompt.level, lecturePrompt.language, lecturePages, lecturePrompt.notes) : makePrompt({
     ...promptSpec,
     subject: promptSpec.subject.trim() || (purpose === 'general' ? defaultPrompt.subject : 'Infer the subject from the learner material'),
     goal: promptSpec.goal.trim() || (purpose === 'general' ? defaultPrompt.goal : purposeDetails.label),
     level: promptSpec.level.trim() || (purpose === 'general' ? defaultPrompt.level : 'Match the learner material'),
     style: promptSpec.style.trim() || (purpose === 'general' ? defaultPrompt.style : 'Follow the study purpose'),
-  }, studyInstructions(purpose, purpose === 'mistakes' ? mistakeSource(pickedMistakes) : source,
-    relatedness, nextSessionClues, promptSpec.includeStudyGuide)) : ''
+  }, [
+    usesAttachment ? isFarsi() ? 'جزوهٔ پیوست‌شده به این پیام را منبع اصلی آزمون قرار دهید. اگر پیوست را دریافت نکردید، ابتدا آن را درخواست کنید.' : 'Use the notes attached to this message as the primary source. If the attachment is missing, ask for it before generating the exam.' : '',
+    studyInstructions(purpose, purpose === 'mistakes' ? mistakeSource(pickedMistakes) : source, relatedness, nextSessionClues, promptSpec.includeStudyGuide),
+  ].filter(Boolean).join('\n\n')) : ''
 
   const [prompt, setPrompt] = useState('')
   useEffect(() => {
@@ -375,7 +383,7 @@ export default function App() {
     }
     const timer = window.setTimeout(() => setPrompt(makeCurrentPrompt()), 200)
     return () => window.clearTimeout(timer)
-  }, [promptOpen, promptReady, promptKind, lecturePrompt, lecturePages, promptSpec, purpose, source, pickedMistakes, relatedness, nextSessionClues, language])
+  }, [promptOpen, promptReady, promptKind, lecturePrompt, lecturePages, promptSpec, purpose, source, pickedMistakes, relatedness, nextSessionClues, language, usesAttachment])
 
   useEffect(() => { setPromptCopied(false) }, [prompt])
 
@@ -506,7 +514,7 @@ export default function App() {
     finishDialogRef.current?.close()
     setConfirmFinish(false)
   }
-  const openImport = () => { setJsonText(''); setError(''); setJsonOpen(true) }
+  const openImport = () => { setError(''); setJsonOpen(true) }
   const openBackup = (from: 'welcome' | 'library') => {
     setBackupFrom(from)
     setScreen('backup')
@@ -547,13 +555,20 @@ export default function App() {
     }
   }
   const importJson = (raw: string) => {
+    setJsonText(raw)
+    setError('')
     try {
       const parsed = parseStudyDocument(raw)
-      setJsonText(JSON.stringify(parsed, null, 2))
-      setJsonOpen(false)
-      if (parsed.mode === lectureMode) startLecture(parsed)
-      else startWith(parsed, parsed.mode)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not read this study JSON.') }
+      if (parsed.mode === lectureMode) {
+        setJsonText('')
+        setJsonOpen(false)
+        startLecture(parsed)
+      } else {
+        setImportPreview(parsed)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read this study JSON.')
+    }
   }
   const score = (source: RunData) => source.exam.questions.reduce((total, q) => {
     const graded = source.committed.includes(q.id) || (source.mode === 'feedback' && q.choices.some(choice => choice.id === source.answers[q.id]))
@@ -766,10 +781,12 @@ export default function App() {
       <h1>{tr("Study")}</h1>
       <section className="home-new-exam">
         <h2>{tr("New study session")}</h2>
-        <p className="home-workflow">{tr('Create a prompt, use it with your AI tool, then import the response to start practicing.')}</p>
+        <p className="home-workflow">{tr('Choose what you want to practise. آزموده prepares a prompt for your AI tool.')}</p>
         <div className="home-new-actions">
-          <button className={pendingExam || pendingReview || reviewCount ? 'secondary-button' : 'primary-button'} onClick={() => setPromptOpen(true)}>{tr("Build a prompt")}</button>
+          <button className="primary-button" onClick={() => { setPromptKind('exam'); setPurpose('review'); setPromptOpen(true) }}>{tr('Make an exam from notes')}</button>
+          <button className="secondary-button" onClick={() => openMistakePractice()}>{tr('Practise missed questions')}</button>
           <button className="secondary-button" onClick={openImport}>{tr("Import JSON")}</button>
+          <button className="back-link sample-link" onClick={() => { setPromptKind('exam'); setPurpose('general'); setPromptOpen(true) }}>{tr('Create another study prompt')}</button>
           <button className="back-link sample-link" onClick={() => startWith(sampleExam, mode)}>{tr("Try the sample exam")}</button>
         </div>
         <details className="home-options">
@@ -815,16 +832,16 @@ export default function App() {
           {isMultipleChoice ? choicesHidden ? <section className="written-response">
             <label htmlFor={`work-${current.id}`}>{tr("Your work")}</label>
             <small className="response-guidance">{tr("Write a result before revealing the answer choices.")}</small>
-            <textarea id={`work-${current.id}`} value={run.work[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: e.target.value } }))} />
+            <textarea dir="auto" id={`work-${current.id}`} value={run.work[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: e.target.value } }))} />
           </section> : <>
             {choicesView}
             <section className="written-response choice-notes">
               <label htmlFor={`notes-${current.id}`}>{tr("Notes or working (optional)")}</label>
-              <textarea id={`notes-${current.id}`} value={run.work[current.id] ?? ''} onChange={event => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: event.target.value } }))} placeholder={tr("Write your reasoning or notes here")} />
+              <textarea dir="auto" id={`notes-${current.id}`} value={run.work[current.id] ?? ''} onChange={event => updateRun(r => ({ ...r, work: { ...r.work, [current.id]: event.target.value } }))} placeholder={tr("Write your reasoning or notes here")} />
             </section>
           </> : !committed && <section className={`written-response written-${questionType(current)}`}>
             <label htmlFor={`response-${current.id}`}>{tr("Your")}{' '}{questionType(current) === 'proof' ? 'proof' : 'answer'}</label>
-            <textarea id={`response-${current.id}`} value={run.responses[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, responses: { ...r.responses, [current.id]: e.target.value } }))} />
+            <textarea dir="auto" id={`response-${current.id}`} value={run.responses[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, responses: { ...r.responses, [current.id]: e.target.value } }))} />
           </section>}
           {run.mode === 'washback' && (hintsUsed > 0 || (!committed && nextHint)) && <div className="session-hints">
             <div aria-live="polite">{hintsUsed > 0 && <ol aria-label={tr("Revealed hints")}>
@@ -852,9 +869,10 @@ export default function App() {
               </div>}
             </>}
             {current.explanation && <Content className="explanation-rich" text={current.explanation} />}
+            <QuestionSources sources={current.sourceReferences} />
             {choiceReview && <div className="choice-review"><h3>{tr("Why the other choices are wrong")}</h3>{choiceReview}</div>}
           </div>}
-          {run.mode === 'feedback' && isMultipleChoice && selected && !committed && <div className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}><div className="review-heading">{correct ? <><CheckCheck size={16} /> {' '}{tr("Correct")}</> : <><X size={15} /> {' '}{tr("Take another look")}</>}</div><div className="review-answer"><span>{tr("Correct answer")}</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>{current.explanation && <Content className="explanation-rich" text={current.explanation} />}{choiceReview && <div className="choice-review"><h3>{tr("Why the other choices are wrong")}</h3>{choiceReview}</div>}</div>}
+          {run.mode === 'feedback' && isMultipleChoice && selected && !committed && <div className={`answer-review ${correct ? 'review-correct' : 'review-wrong'}`}><div className="review-heading">{correct ? <><CheckCheck size={16} /> {' '}{tr("Correct")}</> : <><X size={15} /> {' '}{tr("Take another look")}</>}</div><div className="review-answer"><span>{tr("Correct answer")}</span><Content className="correct-answer-value" text={correctChoice?.text ?? ''} /></div>{current.explanation && <Content className="explanation-rich" text={current.explanation} />}<QuestionSources sources={current.sourceReferences} />{choiceReview && <div className="choice-review"><h3>{tr("Why the other choices are wrong")}</h3>{choiceReview}</div>}</div>}
           {typeof previousReview?.answer === 'string' && previousReview.answer.trim() && <div className="work-note"><span>{tr("Previous answer")}</span><Content className="work-note-content" text={previousReview.answer} /></div>}
           {typeof previousReview?.work === 'string' && previousReview.work.trim() && <div className="work-note"><span>{tr("Previous work")}</span><Content className="work-note-content" text={previousReview.work} /></div>}
           </div>
@@ -896,34 +914,48 @@ export default function App() {
       </div>
     </main>}
 
-    {jsonOpen && <dialog ref={importDialogRef} className="json-modal import-dialog" aria-labelledby="import-title" onClose={() => setJsonOpen(false)} onClick={event => {
+    {jsonOpen && <dialog ref={importDialogRef} className="json-modal import-dialog" aria-labelledby="import-title" onClose={() => { setJsonOpen(false); setImportPreview(null) }} onClick={event => {
       if (event.target !== event.currentTarget) return
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) event.currentTarget.close()
     }}>
       <div className="modal-heading">
-        <h2 id="import-title">{screen === 'lectures' ? tr("Import a lecture") : tr("Import study material")}</h2>
+        <h2 id="import-title">{tr(importPreview ? 'Preview exam' : screen === 'lectures' ? 'Import a lecture' : 'Import study material')}</h2>
         <button className="icon-button" onClick={() => importDialogRef.current?.close()} aria-label={tr("Close")}><X size={17} /></button>
       </div>
+      {importPreview ? <ImportExamPreview exam={importPreview} onEdit={() => {
+        setImportPreview(null)
+        requestAnimationFrame(() => importDialogRef.current?.querySelector<HTMLTextAreaElement>('#study-json')?.focus())
+      }} onStart={() => {
+        startWith(importPreview, importPreview.mode)
+        setJsonText('')
+        setImportPreview(null)
+        setJsonOpen(false)
+      }} /> : <>
       <p className="modal-copy">{tr("Choose a JSON file or paste JSON from a آزموده prompt.")}</p>
       <button className="file-drop" onClick={() => fileRef.current?.click()}><FileJson2 size={19} /><span><b>{tr("Choose a JSON file")}</b><small>{tr("The file stays on your device")}</small></span><ArrowRight size={15} /></button>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (!file) return
-        try { importJson(await file.text()) }
-        catch { setError('This file could not be read. Try choosing it again or paste the JSON.') }
+        const dialog = importDialogRef.current
+        try {
+          const raw = await file.text()
+          if (dialog?.open) importJson(raw)
+        }
+        catch { if (dialog?.open) setError('This file could not be read. Try choosing it again or paste the JSON.') }
       }} />
       <label className="textarea-label" htmlFor="study-json">{tr("Or paste JSON")}</label>
       <textarea id="study-json" dir="ltr" value={jsonText} onChange={event => { setJsonText(event.target.value); setError('') }} placeholder={tr("Paste your JSON here")} spellCheck={false} />
       <div className="modal-bottom">
         {error && <span className="error-text" role="alert">{tr(error)}</span>}
-        <button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>{tr("Import and start")}{' '}<ArrowRight size={15} /></button>
+        <button className="primary-button" onClick={() => importJson(jsonText)} disabled={!jsonText.trim()}>{tr("Review import")}{' '}<ArrowRight size={15} /></button>
       </div>
       <button className="format-link" onClick={() => {
         setError('')
         setJsonText(JSON.stringify(screen === 'lectures' || screen === 'lecture' ? (isFarsi() ? demoLectureFarsi : demoLecture) : sampleExam, null, 2))
       }}>{tr("View a complete example format")}</button>
+      </>}
     </dialog>}
 
     {promptOpen && <div className="modal-backdrop exam-prompt-backdrop" onClick={() => setPromptOpen(false)}><section ref={promptDialogRef} className="prompt-modal exam-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="prompt-title">{tr("Build a study prompt")}</h2><button className="icon-button" onClick={() => setPromptOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><div className="exam-prompt-body"><p className="modal-copy">{tr("Copy the prompt into your AI tool, then import the JSON it returns.")}</p><div className="prompt-fields">
@@ -932,7 +964,7 @@ export default function App() {
         <label>{tr("Topic or learning goal")}<input value={lecturePrompt.topic} onChange={event => setLecturePrompt(current => ({ ...current, topic: event.target.value }))} placeholder={tr("e.g. Discrete-time stability")} /></label>
         <label>{tr("Learner level")}<input value={lecturePrompt.level} onChange={event => setLecturePrompt(current => ({ ...current, level: event.target.value }))} placeholder={tr("e.g. First-year graduate engineering")} /></label>
         {!isFarsi() && <label>{tr("Lesson language")}<input value={lecturePrompt.language} onChange={event => setLecturePrompt(current => ({ ...current, language: event.target.value }))} placeholder={tr("e.g. Persian (fa-IR)")} /></label>}
-        <label>{tr("Pages")}<input type="number" min={1} max={20} value={lecturePrompt.pages} aria-invalid={!promptReady} onChange={event => setLecturePrompt(current => ({ ...current, pages: event.target.value }))} /></label>
+        <label>{tr("Pages")}<NumberField min={1} max={20} value={lecturePrompt.pages} aria-invalid={!promptReady} onValue={pages => setLecturePrompt(current => ({ ...current, pages }))} /></label>
         {!promptReady && <p role="alert">{tr("Enter a whole number of pages from 1 to 20.")}</p>}
         <label className="prompt-style">{tr("Source notes (optional)")}<textarea value={lecturePrompt.notes} onChange={event => setLecturePrompt(current => ({ ...current, notes: event.target.value }))} /></label>
       </> : <>
@@ -940,12 +972,13 @@ export default function App() {
           {Object.entries(studyPurposes).map(([value, { label }]) => <option key={value} value={value}>{tr(label)}</option>)}
         </select>
       </label>
-      {'sourceLabel' in purposeDetails && <label className="prompt-style">{tr(purposeDetails.sourceLabel)} {' '}{tr("(required)")}{' '}<textarea rows={4} value={source} required placeholder={tr(purposeDetails.placeholder)} onChange={e => {
+      {'sourceLabel' in purposeDetails && <label className="prompt-style">{tr(purposeDetails.sourceLabel)} {' '}{tr(usesAttachment ? "(optional)" : "(required)")}{' '}<textarea rows={4} value={source} required={!usesAttachment} placeholder={tr(purpose === 'review' ? 'Paste your notes here. If you have a PDF, attach it in your AI tool when you send the prompt.' : purposeDetails.placeholder)} onChange={e => {
           const value = e.target.value
           setSourceDrafts(drafts => ({ ...drafts, [purpose]: value }))
           setPromptCopied(false)
         }} />
       </label>}
+      {purpose === 'review' && <label className="prompt-check"><input type="checkbox" checked={attachNotes} onChange={event => setAttachNotes(event.target.checked)} /><span><b>{tr('I will attach my notes in my AI tool')}</b></span></label>}
       {purpose === 'mistakes' && <fieldset className="prompt-style mistake-picker">
         <legend>{tr("Questions to revisit")}</legend>
         <label>{tr("Filter by topic")}{' '}<select value={mistakeTopic} onChange={event => { setMistakeTopic(event.target.value); mistakePages.setPage(1) }}>
@@ -981,7 +1014,7 @@ export default function App() {
           setPromptCopied(false)
         }} />
       </label>}
-      <label>{tr("Subject or topic")}<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? tr(defaultPrompt.subject) : tr("Infer from your material")} /></label><label>{tr("Learning goal")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.goal) : tr("Optional focus for this set")} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>{tr("Level")}<input placeholder={purpose === 'general' ? tr(defaultPrompt.level) : tr("Match your material")} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><input aria-label={`${tr(label)} ${tr("question count")}`} type="number" min={0} max={60} value={promptSpec.questionCounts[type]} onChange={e => updateQuestionCount(type, Number(e.target.value))} /></label>)}</div></div><label>{tr("Exam mode")}<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">{tr("Washback (one at a time, hints cost points)")}</option><option value="feedback">{tr("Feedback (check and revise as you go)")}</option></select></label><label className="prompt-style">{tr("Question style")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.style) : tr("Optional style preferences")} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>{tr("Solve before seeing choices")}</b><small>{tr("Ask me to write my result before revealing multiple-choice options.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>{tr("Suggest books and chapters")}</b><small>{tr("Include relevant textbook chapters and sections.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>{tr("Include a short study guide")}</b><small>{tr("Show notes before questions and allow switching between them.")}</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">{tr("LIVE PROMPT PREVIEW")}</span></div><textarea ref={promptRef} className="prompt-preview" dir="auto" aria-label={tr("Live prompt preview")} value={prompt} placeholder={tr("Add the required material to see your prompt.")} readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); setJsonText(''); setJsonOpen(true); setError('') }}><FileJson2 size={14} /> {' '}{tr("I have the JSON")}</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? tr("Copied") : tr("Copy prompt")}</button></div></section></div>}
+      <label>{tr("Subject or topic")}<input value={promptSpec.subject} onChange={e => setPromptSpec(s => ({ ...s, subject: e.target.value }))} placeholder={purpose === 'general' ? tr(defaultPrompt.subject) : tr("Infer from your material")} /></label><label>{tr("Learning goal")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.goal) : tr("Optional focus for this set")} value={promptSpec.goal} onChange={e => setPromptSpec(s => ({ ...s, goal: e.target.value }))} /></label><label>{tr("Level")}<input placeholder={purpose === 'general' ? tr(defaultPrompt.level) : tr("Match your material")} value={promptSpec.level} onChange={e => setPromptSpec(s => ({ ...s, level: e.target.value }))} /></label><div className="prompt-counts"><span>{tr("Questions by type")}{' '}<small>{Object.values(promptSpec.questionCounts).reduce((sum, value) => sum + value, 0)} {' '}{tr("total (max 60)")}</small></span><div className="prompt-count-grid">{([ ["multiple-choice", "Multiple choice"], ["short-answer", "Short answer"], ["free-response", "Written response"], ["proof", "Proof"] ] as [QuestionType, string][]).map(([type, label]) => <label key={type}><span>{tr(label)}</span><NumberField aria-label={`${tr(label)} ${tr("question count")}`} min={0} max={60} value={promptSpec.questionCounts[type]} onValue={value => updateQuestionCount(type, Number(value))} /></label>)}</div></div><label>{tr("Exam mode")}<select value={promptSpec.mode} onChange={e => setPromptSpec(s => ({ ...s, mode: e.target.value as Exam['mode'] }))}><option value="washback">{tr("Washback (one at a time, hints cost points)")}</option><option value="feedback">{tr("Feedback (check and revise as you go)")}</option></select></label><label className="prompt-style">{tr("Question style")}<textarea rows={2} placeholder={purpose === 'general' ? tr(defaultPrompt.style) : tr("Optional style preferences")} value={promptSpec.style} onChange={e => setPromptSpec(s => ({ ...s, style: e.target.value }))} /></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.hideOptionsUntilWork} onChange={e => setPromptSpec(s => ({ ...s, hideOptionsUntilWork: e.target.checked }))} /><span><b>{tr("Solve before seeing choices")}</b><small>{tr("Ask me to write my result before revealing multiple-choice options.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeReferences} onChange={e => setPromptSpec(s => ({ ...s, includeReferences: e.target.checked }))} /><span><b>{tr("Suggest books and chapters")}</b><small>{tr("Include relevant textbook chapters and sections.")}</small></span></label><label className="prompt-check"><input type="checkbox" checked={promptSpec.includeStudyGuide} onChange={e => setPromptSpec(s => ({ ...s, includeStudyGuide: e.target.checked }))} /><span><b>{tr("Include a short study guide")}</b><small>{tr("Show notes before questions and allow switching between them.")}</small></span></label></>}</div><div className="prompt-preview-head"><span className="textarea-label">{tr("LIVE PROMPT PREVIEW")}</span></div><textarea ref={promptRef} className="prompt-preview" dir="auto" aria-label={tr("Live prompt preview")} value={prompt} placeholder={tr("Add the required material to see your prompt.")} readOnly spellCheck={false} onFocus={e => e.currentTarget.select()} /></div><div className="prompt-actions"><button className="secondary-button" onClick={() => { setPromptOpen(false); openImport() }}><FileJson2 size={14} /> {' '}{tr("I have the JSON")}</button><button className="primary-button" onClick={copyPrompt} disabled={!promptReady}><Copy size={14} /> {promptCopied ? tr("Copied") : tr("Copy prompt")}</button></div></section></div>}
 
     {explainOpen && current && <div className="modal-backdrop" onClick={() => setExplainOpen(false)}><section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="explain-title" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2 id="explain-title">{tr("Explain this question")}</h2><button className="icon-button" onClick={() => setExplainOpen(false)} aria-label={tr("Close")}><X size={17} /></button></div><p className="modal-copy">{tr("Copy the prompt into your AI tool and paste the JSON response below.")}</p><label className="explain-request-label">{tr("What would you like explained?")}<textarea className="explain-request" rows={3} value={explainRequest} onChange={e => setExplainRequest(e.target.value)} placeholder={tr("For example: What does invariant complement mean here?")} /></label><div className="prompt-preview-head"><span className="textarea-label">{tr("PROMPT PREVIEW")}</span></div><textarea className="prompt-preview" dir="auto" readOnly value={explanationPrompt} onFocus={e => e.currentTarget.select()} /><label className="explain-response-label" htmlFor="explanation-json">{tr("JSON response")}</label><textarea id="explanation-json" dir="ltr" className="explain-response" value={run.explanations?.[current.id] ?? ''} onChange={e => updateRun(r => ({ ...r, explanations: { ...r.explanations, [current.id]: e.target.value } }))} placeholder={tr("Paste your JSON here")} spellCheck={false} /><div className="prompt-actions"><button className="secondary-button" onClick={copyExplanationPrompt}><Copy size={14} /> {explainCopied ? tr("Copied") : tr("Copy prompt")}</button><button className="primary-button" onClick={() => setExplainOpen(false)}>{tr("Save explanation")}{' '}<Check size={14} /></button></div></section></div>}
 

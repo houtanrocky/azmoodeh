@@ -2,6 +2,7 @@ import { tr } from './i18n'
 import { Pagination, usePagination } from './Pagination'
 import type { QuestionHistoryEntry } from './questionHistory'
 import { lazy, Suspense } from 'react'
+import QuestionSources from './QuestionSources'
 
 const RichText = lazy(() => import('./RichText'))
 function Content({ text }: { text: string }) {
@@ -19,7 +20,8 @@ export function AnswerHistory({ history }: { history: QuestionHistoryEntry[] }) 
     {entry.firstIncorrectAnswer !== undefined && entry.firstIncorrectAnswer !== entry.learnerAnswer && <><h3>{tr('First answer (incorrect)')}</h3><Content text={entry.firstIncorrectAnswer} /></>}
     {entry.writtenWork?.trim() && <><h3>{tr("Your notes")}</h3><Content text={entry.writtenWork} /></>}
     {(entry.outcome !== 'unanswered' || entry.skipped) && <><h3>{tr("Correct answer")}</h3><Content text={entry.question.choices.find(choice => choice.id === entry.question.answer)?.text || entry.question.expectedAnswer || ''} />
-      {entry.question.explanation && <Content text={entry.question.explanation} />}</>}
+      {entry.question.explanation && <Content text={entry.question.explanation} />}
+      <QuestionSources sources={entry.question.sourceReferences} /></>}
   </section>)}<Pagination {...pagination} onChange={pagination.setPage} label="Answer history" /></div>
 }
 

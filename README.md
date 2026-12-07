@@ -11,6 +11,8 @@ npm run dev
 
 Create a production build with `npm run build`.
 
+Run the Persian input, search, and calendar regression tests with `node --test test/persian.test.mjs` on Node.js 24.
+
 ## Navigation and hosting
 
 Study spaces and saved sessions have URLs, including `/exams`, `/exam/<id>`, `/lecture/<id>`, and `/feynman/<id>`. Session data remains in the current browser's workspace; a link on another device requires restoring a workspace backup first.
@@ -55,6 +57,10 @@ Once downloaded, an update takes effect the next time you open آزموده afte
 Open **Math toolbox** from the header to plot 2D curves and explore 3D surfaces with the embedded GeoGebra calculators. The calculators load over the internet when opened. GeoGebra is free for non-commercial use and requires a separate license for commercial use. See [GeoGebra licensing](https://www.geogebra.org/license).
 
 ## Exam JSON format
+
+Start from **Make an exam from notes** or **Practise missed questions** on the Study page, or import an exam directly. For a PDF, choose the attachment option in the prompt builder and attach the file in your AI tool. The importer previews the title, question types, and estimated time before starting an attempt.
+
+A question can include an optional `sourceReferences` array of text entries, such as `["Linear Algebra notes, p. 12"]`. References appear alongside the explanation during answer review.
 
 The root object describes the exam. Each question has a prompt, choices, the ID of its correct choice, a short explanation, and optionally progressive hints. LaTeX is supported in text using `$inline math$` or `$$display math$$`. Markdown is also supported.
 

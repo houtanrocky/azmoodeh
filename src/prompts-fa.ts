@@ -18,6 +18,7 @@ export function examPromptFa(spec: PromptSpec, instructions: string) {
     ...(spec.includeReferences ? { readingReferences: ['عنوان کتاب و فصل مرتبط'] } : {}),
     questions: types.map(([type], index) => ({
       id: `q-${type}`, type, topic: 'موضوع', difficulty: 'deep', points: 100,
+      sourceReferences: ['عنوان منبع، شمارهٔ صفحه یا نام بخش در صورت مشخص بودن'],
       prompt: 'متن کامل پرسش', choices: ['a', 'b', 'c', 'd'].map(id => ({ id, text: 'متن گزینه' })),
       answer: ['a', 'b', 'c', 'd'][index % 4], explanation: 'توضیح پاسخ درست', choiceExplanations: Object.fromEntries(['a', 'b', 'c', 'd'].filter((_, i) => i !== index % 4).map(id => [id, 'علت نادرستی'])), hints: spec.mode === 'washback' ? hints : [],
     })),
@@ -32,6 +33,7 @@ export function examPromptFa(spec: PromptSpec, instructions: string) {
     'همه پرسش‌ها، از جمله اثبات، پاسخ کوتاه و تشریحی، دقیقاً چهار گزینه و یک پاسخ درست داشته باشند. در پرسش اثبات، چهار گزینه مسیرهای اثبات باشند و تنها یکی معتبر باشد؛ خطای هر گزینه نادرست را به‌طور مشخص توضیح دهید. در دیگر انواع نیز پاسخ یا استدلال‌های محتمل را در گزینه‌ها قرار دهید.',
     'برای هر پرسش شناسه یکتا، موضوع، choices، answer، explanation و choiceExplanations بدهید. answer باید با شناسه گزینه درست یکسان باشد. عبارت‌های ریاضی را با $ یا $$ و بک‌اسلش‌های معتبر JSON بنویسید. سؤال‌ها مستقل، دقیق و متناسب با سطح باشند.',
     spec.mode === 'washback' ? 'برای هر پرسش سه راهنمایی تدریجی با هزینه‌های ۱۲، ۲۴ و ۳۸ بدهید.' : 'برای هر پرسش hints را آرایه خالی قرار دهید.',
+    'اگر پرسش یا پاسخ بر پایهٔ مطالب ارسالی است، در sourceReferences فهرستی از ارجاع‌های کوتاه متنی بیاورید: عنوان منبع و شمارهٔ صفحه یا نام بخش، اگر در منبع مشخص است. اگر ارجاع را از مطالب ارسالی نمی‌توان تأیید کرد، این کلید را حذف کنید. شمارهٔ صفحه و نام منبع نسازید و متن نمونه را کپی نکنید.',
     spec.includeStudyGuide ? 'راهنمای کوتاه پیش‌نیازها را در studyGuide بگنجانید.' : '',
     spec.includeReferences ? 'منابع واقعی و مرتبط را در readingReferences بگنجانید؛ منبع ساختگی ننویسید.' : '',
     'ساختار نمونه (تعداد نمونه‌ها صرفاً برای نمایش قالب است):', JSON.stringify(sample, null, 2),
